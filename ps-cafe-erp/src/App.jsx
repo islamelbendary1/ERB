@@ -39,9 +39,6 @@ import {
   X
 } from 'lucide-react';
 
-// ============================================================================
-// 1. إعدادات FIREBASE الخاصة بمشروعك (playstation-54562)
-// ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyDQUQNazRdQMQiqo036CG6_Wo8LU6GK-AM",
   authDomain: "playstation-54562.firebaseapp.com",
@@ -52,17 +49,15 @@ const firebaseConfig = {
   measurementId: "G-JV9E4B22V7"
 };
 
-// تهيئة Firebase
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const APP_ID = "ps-cafe-erp-v1";
 
-// ============================================================================
-// 2. البيانات الافتراضية الأولية (تُضاف تلقائياً إذا كانت قاعدة البيانات فارغة)
-// ============================================================================
+const ALL_PERMISSIONS = ['dashboard', 'rooms', 'pos', 'menu', 'inventory', 'users', 'reports'];
+
 const DEFAULT_USERS = [
-  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '1234', permissions: ['dashboard', 'rooms', 'pos', 'menu', 'inventory', 'users', 'reports'] },
+  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '1234', permissions: ALL_PERMISSIONS },
   { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: '1111', permissions: ['rooms', 'pos'] }
 ];
 
@@ -113,9 +108,6 @@ const DEFAULT_MENU = [
   }
 ];
 
-// ============================================================================
-// 3. المكون الرئيسي للتطبيق
-// ============================================================================
 export default function App() {
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
@@ -124,11 +116,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [now, setNow] = useState(Date.now());
   const [isLoading, setIsLoading] = useState(true);
+  const [runtimeError, setRuntimeError] = useState('');
 
-  const [users, setUsers] = useState([]);
-  const [rooms, setRooms] = useState([]);
-  const [inventory, setInventory] = useState([]);
-  const [menu, setMenu] = useState([]);
+  const [users, setUsers] = useState(DEFAULT_USERS);
+  const [rooms, setRooms] = useState(DEFAULT_ROOMS);
+  const [inventory, setInventory] = useState(DEFAULT_INVENTORY);
+  const [menu, setMenu] = useState(DEFAULT_MENU);
   const [sales, setSales] = useState([]);
 
   const [showRoomModal, setShowRoomModal] = useState(false);
@@ -149,11 +142,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    signInAnonymously(auth).catch((err) => console.error("Firebase Auth Error:", err));
+    const fallbackTimeout = setTimeout(() => {
+      setIsLoading(false);
+    }, 3500);
+
+    signInAnonymously(auth).catch((err) => {
+      console.error("Firebase Auth Error:", err);
+      setIsLoading(false);
+    });
+
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
+      if (user) {
+        clearTimeout(fallbackTimeout);
+      }
     });
-    return () => unsub();
+
+    return () => {
+      clearTimeout(fallbackTimeout);
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -162,50 +170,106 @@ export default function App() {
     const getColRef = (colName) => collection(db, 'artifacts', APP_ID, 'public', 'data', colName);
 
     const unsubUsers = onSnapshot(getColRef('users'), async (snap) => {
-      if (snap.empty) {
-        for (const u of DEFAULT_USERS) {
-          await setDoc(doc(getColRef('users'), u.id), u);
+      try {
+        if (snap.empty) {
+          for (const u of DEFAULT_USERS) {
+            await setDoc(doc(getColRef('users'), u.id), u);
+          }
+        } else {
+          const loaded = snap.docs.map(d => ({
+            id: d.id,
+            ...d.data(),
+            permissions: Array.isArray(d.data()?.permissions) ? d.data().permissions : ALL_PERMISSIONS
+          }));
+          setUsers(loaded.length ? loaded : DEFAULT_USERS);
         }
-      } else {
-        setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
-    });
+    }, () => setIsLoading(false));
 
     const unsubRooms = onSnapshot(getColRef('rooms'), async (snap) => {
-      if (snap.empty) {
-        for (const r of DEFAULT_ROOMS) {
-          await setDoc(doc(getColRef('rooms'), r.id), r);
+      try {
+        if (snap.empty) {
+          for (const r of DEFAULT_ROOMS) {
+            await setDoc(doc(getColRef('rooms'), r.id), r);
+          }
+        } else {
+          setRooms(snap.docs.map(d => ({
+            id: d.id,
+            singlePrice: 40,
+            multiPrice: 60,
+            status: 'available',
+            activeSession: null,
+            reservations: [],
+            ...d.data()
+          })));
         }
-      } else {
-        setRooms(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (e) {
+        console.error(e);
       }
     });
 
     const unsubInv = onSnapshot(getColRef('inventory'), async (snap) => {
-      if (snap.empty) {
-        for (const i of DEFAULT_INVENTORY) {
-          await setDoc(doc(getColRef('inventory'), i.id), i);
+      try {
+        if (snap.empty) {
+          for (const i of DEFAULT_INVENTORY) {
+            await setDoc(doc(getColRef('inventory'), i.id), i);
+          }
+        } else {
+          setInventory(snap.docs.map(d => ({
+            id: d.id,
+            stock: 0,
+            minStock: 0,
+            costPerUnit: 0,
+            unit: 'وحدة',
+            ...d.data()
+          })));
         }
-      } else {
-        setInventory(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (e) {
+        console.error(e);
       }
     });
 
     const unsubMenu = onSnapshot(getColRef('menu'), async (snap) => {
-      if (snap.empty) {
-        for (const m of DEFAULT_MENU) {
-          await setDoc(doc(getColRef('menu'), m.id), m);
+      try {
+        if (snap.empty) {
+          for (const m of DEFAULT_MENU) {
+            await setDoc(doc(getColRef('menu'), m.id), m);
+          }
+        } else {
+          setMenu(snap.docs.map(d => ({
+            id: d.id,
+            sellPrice: 0,
+            recipe: [],
+            category: 'مشروبات',
+            ...d.data()
+          })));
         }
-      } else {
-        setMenu(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (e) {
+        console.error(e);
       }
     });
 
     const unsubSales = onSnapshot(getColRef('sales'), (snap) => {
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      setSales(list);
+      try {
+        const list = snap.docs.map(d => ({
+          id: d.id,
+          grandTotal: 0,
+          netProfit: 0,
+          playingTotal: 0,
+          ordersTotal: 0,
+          orders: [],
+          timestamp: Date.now(),
+          ...d.data()
+        }));
+        list.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+        setSales(list);
+      } catch (e) {
+        console.error(e);
+      }
     });
 
     return () => {
@@ -218,14 +282,15 @@ export default function App() {
   }, [firebaseUser]);
 
   const calculateProductCost = (recipe = []) => {
+    if (!Array.isArray(recipe)) return 0;
     return recipe.reduce((total, item) => {
       const ing = inventory.find(i => i.id === item.ingredientId);
-      return total + (ing ? ing.costPerUnit * item.quantity : 0);
+      return total + (ing ? (Number(ing.costPerUnit) || 0) * (Number(item.quantity) || 0) : 0);
     }, 0);
   };
 
   const formatDuration = (ms) => {
-    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const totalSeconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
     const hrs = Math.floor(totalSeconds / 3600);
     const mins = Math.floor((totalSeconds % 3600) / 60);
     const secs = totalSeconds % 60;
@@ -233,18 +298,18 @@ export default function App() {
   };
 
   const calculateSessionCost = (session) => {
-    if (!session) return 0;
-    const elapsedHours = Math.max(0, (now - session.startTime) / (1000 * 60 * 60));
-    return Math.round(elapsedHours * session.hourlyRate * 100) / 100;
+    if (!session || !session.startTime) return 0;
+    const elapsedHours = Math.max(0, (now - Number(session.startTime)) / (1000 * 60 * 60));
+    return Math.round(elapsedHours * (Number(session.hourlyRate) || 0) * 100) / 100;
   };
 
   const deductInventoryForItems = async (orderItems) => {
     const deductions = {};
-    orderItems.forEach(item => {
+    (orderItems || []).forEach(item => {
       const prod = menu.find(m => m.id === item.productId);
-      if (prod && prod.recipe) {
+      if (prod && Array.isArray(prod.recipe)) {
         prod.recipe.forEach(r => {
-          deductions[r.ingredientId] = (deductions[r.ingredientId] || 0) + (r.quantity * item.qty);
+          deductions[r.ingredientId] = (deductions[r.ingredientId] || 0) + ((Number(r.quantity) || 0) * (Number(item.qty) || 0));
         });
       }
     });
@@ -259,12 +324,22 @@ export default function App() {
 
   const handleLogin = (e) => {
     e.preventDefault();
-    const found = users.find(u => u.pin === pinInput);
+    const cleanPin = String(pinInput || '').trim();
+    const pool = users.length ? users : DEFAULT_USERS;
+    const found = pool.find(u => String(u.pin).trim() === cleanPin);
+
     if (found) {
-      setCurrentUser(found);
+      const safeUser = {
+        ...found,
+        permissions: Array.isArray(found.permissions) && found.permissions.length
+          ? found.permissions
+          : (found.role === 'admin' ? ALL_PERMISSIONS : ['rooms', 'pos'])
+      };
+      setCurrentUser(safeUser);
       setPinInput('');
       setLoginError('');
-      setActiveTab(found.permissions[0] || 'rooms');
+      setRuntimeError('');
+      setActiveTab(safeUser.permissions[0] || 'rooms');
     } else {
       setLoginError('رمز الدخول (PIN) غير صحيح');
     }
@@ -329,126 +404,143 @@ export default function App() {
   }
 
   const startRoomSession = async (room, mode) => {
-    const hourlyRate = mode === 'single' ? Number(room.singlePrice) : Number(room.multiPrice);
-    const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
-    await updateDoc(roomRef, {
-      status: 'occupied',
-      activeSession: {
-        mode,
-        hourlyRate,
-        startTime: Date.now(),
-        orders: [],
-        startedBy: currentUser.name
-      }
-    });
+    try {
+      const hourlyRate = mode === 'single' ? Number(room.singlePrice) : Number(room.multiPrice);
+      const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
+      await updateDoc(roomRef, {
+        status: 'occupied',
+        activeSession: {
+          mode,
+          hourlyRate,
+          startTime: Date.now(),
+          orders: [],
+          startedBy: currentUser.name
+        }
+      });
+    } catch (e) {
+      setRuntimeError('تعذر بدء الجلسة، تأكد من اتصال قاعدة البيانات.');
+    }
   };
 
   const addOrderToRoom = async (room, product) => {
-    const session = room.activeSession;
-    if (!session) return;
+    try {
+      const session = room.activeSession;
+      if (!session) return;
 
-    const existingOrders = [...(session.orders || [])];
-    const idx = existingOrders.findIndex(o => o.productId === product.id);
-    const unitCost = calculateProductCost(product.recipe);
+      const existingOrders = [...(session.orders || [])];
+      const idx = existingOrders.findIndex(o => o.productId === product.id);
+      const unitCost = calculateProductCost(product.recipe);
 
-    if (idx > -1) {
-      existingOrders[idx].qty += 1;
-    } else {
-      existingOrders.push({
-        productId: product.id,
-        name: product.name,
-        sellPrice: Number(product.sellPrice),
-        unitCost,
-        qty: 1
+      if (idx > -1) {
+        existingOrders[idx].qty += 1;
+      } else {
+        existingOrders.push({
+          productId: product.id,
+          name: product.name,
+          sellPrice: Number(product.sellPrice) || 0,
+          unitCost,
+          qty: 1
+        });
+      }
+
+      const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
+      await updateDoc(roomRef, {
+        'activeSession.orders': existingOrders
       });
+    } catch (e) {
+      setRuntimeError('تعذر إضافة المشروب للروم.');
     }
-
-    const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
-    await updateDoc(roomRef, {
-      'activeSession.orders': existingOrders
-    });
   };
 
   const checkoutRoomSession = async (room) => {
-    const session = room.activeSession;
-    if (!session) return;
+    try {
+      const session = room.activeSession;
+      if (!session) return;
 
-    const endTime = Date.now();
-    const durationMs = endTime - session.startTime;
-    const playingTotal = calculateSessionCost(session);
-    const orders = session.orders || [];
-    const ordersTotal = orders.reduce((sum, o) => sum + (o.sellPrice * o.qty), 0);
-    const ordersCost = orders.reduce((sum, o) => sum + (o.unitCost * o.qty), 0);
-    const grandTotal = Math.round((playingTotal + ordersTotal) * 100) / 100;
-    const netProfit = Math.round((grandTotal - ordersCost) * 100) / 100;
+      const endTime = Date.now();
+      const durationMs = endTime - (Number(session.startTime) || endTime);
+      const playingTotal = calculateSessionCost(session);
+      const orders = Array.isArray(session.orders) ? session.orders : [];
+      const ordersTotal = orders.reduce((sum, o) => sum + ((Number(o.sellPrice) || 0) * (Number(o.qty) || 0)), 0);
+      const ordersCost = orders.reduce((sum, o) => sum + ((Number(o.unitCost) || 0) * (Number(o.qty) || 0)), 0);
+      const grandTotal = Math.round((playingTotal + ordersTotal) * 100) / 100;
+      const netProfit = Math.round((grandTotal - ordersCost) * 100) / 100;
 
-    if (orders.length > 0) {
-      await deductInventoryForItems(orders);
+      if (orders.length > 0) {
+        await deductInventoryForItems(orders);
+      }
+
+      const saleRecord = {
+        type: 'room_session',
+        roomName: room.name,
+        mode: session.mode,
+        durationFormatted: formatDuration(durationMs),
+        playingTotal,
+        orders,
+        ordersTotal,
+        ordersCost,
+        grandTotal,
+        netProfit,
+        cashier: currentUser.name,
+        timestamp: endTime
+      };
+
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), saleRecord);
+
+      const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
+      await updateDoc(roomRef, {
+        status: 'available',
+        activeSession: null
+      });
+
+      setInvoiceModal(saleRecord);
+    } catch (e) {
+      setRuntimeError('حدث خطأ أثناء إنهاء الجلسة.');
     }
-
-    const saleRecord = {
-      type: 'room_session',
-      roomName: room.name,
-      mode: session.mode,
-      durationFormatted: formatDuration(durationMs),
-      playingTotal,
-      orders,
-      ordersTotal,
-      ordersCost,
-      grandTotal,
-      netProfit,
-      cashier: currentUser.name,
-      timestamp: endTime
-    };
-
-    await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), saleRecord);
-
-    const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
-    await updateDoc(roomRef, {
-      status: 'available',
-      activeSession: null
-    });
-
-    setInvoiceModal(saleRecord);
   };
 
   const handlePosCheckout = async () => {
-    if (posCart.length === 0) return;
+    try {
+      if (posCart.length === 0) return;
 
-    const ordersTotal = posCart.reduce((sum, item) => sum + (item.sellPrice * item.qty), 0);
-    const ordersCost = posCart.reduce((sum, item) => sum + (item.unitCost * item.qty), 0);
-    const netProfit = Math.round((ordersTotal - ordersCost) * 100) / 100;
+      const ordersTotal = posCart.reduce((sum, item) => sum + ((Number(item.sellPrice) || 0) * (Number(item.qty) || 0)), 0);
+      const ordersCost = posCart.reduce((sum, item) => sum + ((Number(item.unitCost) || 0) * (Number(item.qty) || 0)), 0);
+      const netProfit = Math.round((ordersTotal - ordersCost) * 100) / 100;
 
-    await deductInventoryForItems(posCart);
+      await deductInventoryForItems(posCart);
 
-    const saleRecord = {
-      type: 'pos_direct',
-      roomName: 'كاشير مباشر (تيك أواي)',
-      orders: posCart,
-      playingTotal: 0,
-      ordersTotal,
-      ordersCost,
-      grandTotal: ordersTotal,
-      netProfit,
-      cashier: currentUser.name,
-      timestamp: Date.now()
-    };
+      const saleRecord = {
+        type: 'pos_direct',
+        roomName: 'كاشير مباشر (تيك أواي)',
+        orders: posCart,
+        playingTotal: 0,
+        ordersTotal,
+        ordersCost,
+        grandTotal: ordersTotal,
+        netProfit,
+        cashier: currentUser.name,
+        timestamp: Date.now()
+      };
 
-    await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), saleRecord);
-    setPosCart([]);
-    setInvoiceModal(saleRecord);
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), saleRecord);
+      setPosCart([]);
+      setInvoiceModal(saleRecord);
+    } catch (e) {
+      setRuntimeError('حدث خطأ أثناء إتمام البيع.');
+    }
   };
 
   const todayStats = useMemo(() => {
     const startOfDay = new Date().setHours(0, 0, 0, 0);
-    const todaySales = sales.filter(s => (s.timestamp || 0) >= startOfDay);
-    const revenue = todaySales.reduce((sum, s) => sum + (s.grandTotal || 0), 0);
-    const profit = todaySales.reduce((sum, s) => sum + (s.netProfit || 0), 0);
-    const activeRoomsCount = rooms.filter(r => r.status === 'occupied').length;
-    const lowStockCount = inventory.filter(i => i.stock <= i.minStock).length;
+    const todaySales = (sales || []).filter(s => (Number(s?.timestamp) || 0) >= startOfDay);
+    const revenue = todaySales.reduce((sum, s) => sum + (Number(s?.grandTotal) || 0), 0);
+    const profit = todaySales.reduce((sum, s) => sum + (Number(s?.netProfit) || 0), 0);
+    const activeRoomsCount = (rooms || []).filter(r => r?.status === 'occupied').length;
+    const lowStockCount = (inventory || []).filter(i => (Number(i?.stock) || 0) <= (Number(i?.minStock) || 0)).length;
     return { revenue, profit, count: todaySales.length, activeRoomsCount, lowStockCount };
   }, [sales, rooms, inventory]);
 
+  const userPerms = Array.isArray(currentUser?.permissions) ? currentUser.permissions : ALL_PERMISSIONS;
   const navItems = [
     { id: 'dashboard', label: 'لوحة القيادة', icon: LayoutDashboard },
     { id: 'rooms', label: 'الرومات والحجوزات', icon: Gamepad2 },
@@ -457,7 +549,7 @@ export default function App() {
     { id: 'inventory', label: 'المخزون والمواد الخام', icon: Package },
     { id: 'users', label: 'المستخدمون والصلاحيات', icon: Users },
     { id: 'reports', label: 'التقارير والفواتير', icon: Receipt },
-  ].filter(item => currentUser.permissions.includes(item.id));
+  ].filter(item => userPerms.includes(item.id));
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans">
@@ -520,6 +612,13 @@ export default function App() {
       </aside>
 
       <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+        {runtimeError && (
+          <div className="mb-4 bg-rose-500/10 border border-rose-500/30 text-rose-300 px-4 py-3 rounded-xl flex items-center justify-between text-sm">
+            <span>{runtimeError}</span>
+            <button onClick={() => setRuntimeError('')} className="text-rose-400 hover:text-white"><X className="w-4 h-4" /></button>
+          </div>
+        )}
+
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div>
@@ -570,11 +669,11 @@ export default function App() {
                 <h3 className="font-bold text-white mb-4 flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5 text-rose-500" /> نواقص المواد الخام
                 </h3>
-                {inventory.filter(i => i.stock <= i.minStock).length === 0 ? (
+                {inventory.filter(i => (Number(i.stock) || 0) <= (Number(i.minStock) || 0)).length === 0 ? (
                   <p className="text-slate-400 text-sm py-4">جميع المواد الخام متوفرة بكميات آمنة.</p>
                 ) : (
                   <div className="space-y-3">
-                    {inventory.filter(i => i.stock <= i.minStock).map(item => (
+                    {inventory.filter(i => (Number(i.stock) || 0) <= (Number(i.minStock) || 0)).map(item => (
                       <div key={item.id} className="flex items-center justify-between bg-rose-500/10 border border-rose-500/20 p-3 rounded-xl">
                         <div>
                           <p className="font-medium text-rose-200">{item.name}</p>
@@ -599,8 +698,8 @@ export default function App() {
                         <p className="text-xs text-slate-500">{new Date(sale.timestamp).toLocaleTimeString('ar-EG')} • {sale.cashier}</p>
                       </div>
                       <div className="text-left">
-                        <p className="font-bold text-emerald-400">{sale.grandTotal} ج.م</p>
-                        <p className="text-[11px] text-slate-400">ربح: {sale.netProfit} ج.م</p>
+                        <p className="font-bold text-emerald-400">{Number(sale.grandTotal || 0).toFixed(2)} ج.م</p>
+                        <p className="text-[11px] text-slate-400">ربح: {Number(sale.netProfit || 0).toFixed(2)} ج.م</p>
                       </div>
                     </div>
                   ))}
@@ -632,7 +731,7 @@ export default function App() {
               {rooms.map(room => {
                 const isOccupied = room.status === 'occupied' && room.activeSession;
                 const playingCost = isOccupied ? calculateSessionCost(room.activeSession) : 0;
-                const ordersTotal = isOccupied ? (room.activeSession.orders || []).reduce((s, o) => s + o.sellPrice * o.qty, 0) : 0;
+                const ordersTotal = isOccupied ? (room.activeSession.orders || []).reduce((s, o) => s + ((Number(o.sellPrice) || 0) * (Number(o.qty) || 0)), 0) : 0;
                 const currentTotal = playingCost + ordersTotal;
 
                 return (
@@ -687,7 +786,7 @@ export default function App() {
                             </span>
                             <span className="font-mono text-xl font-bold text-amber-400 flex items-center gap-1.5">
                               <Clock className="w-4 h-4" />
-                              {formatDuration(now - room.activeSession.startTime)}
+                              {formatDuration(now - (Number(room.activeSession.startTime) || now))}
                             </span>
                           </div>
 
@@ -697,7 +796,7 @@ export default function App() {
                               <span className="text-white font-medium">{playingCost.toFixed(2)} ج.م</span>
                             </div>
                             <div className="flex justify-between text-slate-400">
-                              <span>المشروبات ({(room.activeSession.orders || []).reduce((s, o) => s + o.qty, 0)}):</span>
+                              <span>المشروبات ({(room.activeSession.orders || []).reduce((s, o) => s + (Number(o.qty) || 0), 0)}):</span>
                               <span className="text-white font-medium">{ordersTotal.toFixed(2)} ج.م</span>
                             </div>
                             <div className="flex justify-between text-base font-bold text-emerald-400 pt-1 border-t border-slate-800/80">
@@ -813,7 +912,7 @@ export default function App() {
                         if (exists) {
                           return prev.map(i => i.productId === prod.id ? { ...i, qty: i.qty + 1 } : i);
                         }
-                        return [...prev, { productId: prod.id, name: prod.name, sellPrice: Number(prod.sellPrice), unitCost, qty: 1 }];
+                        return [...prev, { productId: prod.id, name: prod.name, sellPrice: Number(prod.sellPrice) || 0, unitCost, qty: 1 }];
                       });
                     }}
                     className="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/50 p-4 rounded-2xl text-right transition flex flex-col justify-between"
@@ -862,7 +961,7 @@ export default function App() {
               <div className="border-t border-slate-800 pt-4 space-y-4">
                 <div className="flex justify-between items-center text-lg font-bold">
                   <span className="text-slate-300">الإجمالي:</span>
-                  <span className="text-emerald-400">{posCart.reduce((s, i) => s + i.sellPrice * i.qty, 0)} ج.م</span>
+                  <span className="text-emerald-400">{posCart.reduce((s, i) => s + ((Number(i.sellPrice) || 0) * (Number(i.qty) || 0)), 0)} ج.م</span>
                 </div>
                 <button
                   disabled={posCart.length === 0}
@@ -894,8 +993,9 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {menu.map(prod => {
                 const cost = calculateProductCost(prod.recipe);
-                const profit = Number(prod.sellPrice) - cost;
-                const margin = prod.sellPrice > 0 ? Math.round((profit / prod.sellPrice) * 100) : 0;
+                const sell = Number(prod.sellPrice) || 0;
+                const profit = sell - cost;
+                const margin = sell > 0 ? Math.round((profit / sell) * 100) : 0;
 
                 return (
                   <div key={prod.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
@@ -938,7 +1038,7 @@ export default function App() {
                       </div>
                       <div className="bg-slate-950 p-2 rounded-lg">
                         <p className="text-[11px] text-slate-400">سعر البيع</p>
-                        <p className="font-bold text-white text-sm">{prod.sellPrice} ج.م</p>
+                        <p className="font-bold text-white text-sm">{sell} ج.م</p>
                       </div>
                       <div className="bg-slate-950 p-2 rounded-lg">
                         <p className="text-[11px] text-slate-400">الربح ({margin}%)</p>
@@ -982,18 +1082,21 @@ export default function App() {
                   </thead>
                   <tbody className="divide-y divide-slate-800">
                     {inventory.map(item => {
-                      const isLow = item.stock <= item.minStock;
+                      const stockNum = Number(item.stock) || 0;
+                      const minNum = Number(item.minStock) || 0;
+                      const costNum = Number(item.costPerUnit) || 0;
+                      const isLow = stockNum <= minNum;
                       return (
                         <tr key={item.id} className="hover:bg-slate-800/40">
                           <td className="p-4 font-bold text-white">{item.name}</td>
                           <td className="p-4">
                             <span className={`px-2.5 py-1 rounded-lg font-bold ${isLow ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
-                              {Number(item.stock).toFixed(1)} {item.unit}
+                              {stockNum.toFixed(1)} {item.unit}
                             </span>
                           </td>
-                          <td className="p-4 text-slate-400">{item.minStock} {item.unit}</td>
-                          <td className="p-4 text-slate-300">{item.costPerUnit} ج.م / {item.unit}</td>
-                          <td className="p-4 font-bold text-indigo-400">{(item.stock * item.costPerUnit).toFixed(2)} ج.م</td>
+                          <td className="p-4 text-slate-400">{minNum} {item.unit}</td>
+                          <td className="p-4 text-slate-300">{costNum} ج.م / {item.unit}</td>
+                          <td className="p-4 font-bold text-indigo-400">{(stockNum * costNum).toFixed(2)} ج.م</td>
                           <td className="p-4 flex items-center gap-2">
                             <button
                               onClick={() => setRestockModal(item)}
@@ -1107,10 +1210,10 @@ export default function App() {
                       <tr key={sale.id} className="hover:bg-slate-800/40">
                         <td className="p-4 text-slate-300">{new Date(sale.timestamp).toLocaleString('ar-EG')}</td>
                         <td className="p-4 font-bold text-white">{sale.roomName}</td>
-                        <td className="p-4 text-slate-300">{sale.playingTotal || 0} ج.م</td>
-                        <td className="p-4 text-slate-300">{sale.ordersTotal || 0} ج.م</td>
-                        <td className="p-4 font-bold text-emerald-400">{sale.grandTotal} ج.م</td>
-                        <td className="p-4 font-bold text-indigo-400">{sale.netProfit} ج.م</td>
+                        <td className="p-4 text-slate-300">{Number(sale.playingTotal || 0).toFixed(2)} ج.م</td>
+                        <td className="p-4 text-slate-300">{Number(sale.ordersTotal || 0).toFixed(2)} ج.م</td>
+                        <td className="p-4 font-bold text-emerald-400">{Number(sale.grandTotal || 0).toFixed(2)} ج.م</td>
+                        <td className="p-4 font-bold text-indigo-400">{Number(sale.netProfit || 0).toFixed(2)} ج.م</td>
                         <td className="p-4 text-slate-400">{sale.cashier}</td>
                         <td className="p-4">
                           <button
@@ -1203,9 +1306,9 @@ export default function App() {
           item={restockModal}
           onClose={() => setRestockModal(null)}
           onSave={async (addedQty, newUnitCost) => {
-            const totalOldVal = restockModal.stock * restockModal.costPerUnit;
+            const totalOldVal = (Number(restockModal.stock) || 0) * (Number(restockModal.costPerUnit) || 0);
             const totalNewVal = addedQty * newUnitCost;
-            const totalQty = Number(restockModal.stock) + Number(addedQty);
+            const totalQty = (Number(restockModal.stock) || 0) + Number(addedQty);
             const avgCost = totalQty > 0 ? Math.round(((totalOldVal + totalNewVal) / totalQty) * 1000) / 1000 : newUnitCost;
 
             await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'inventory', restockModal.id), {
@@ -1248,23 +1351,23 @@ export default function App() {
             </div>
 
             <div className="space-y-2 text-sm border-b border-dashed border-slate-300 pb-4 mb-4">
-              {invoiceModal.playingTotal > 0 && (
+              {Number(invoiceModal.playingTotal || 0) > 0 && (
                 <div className="flex justify-between">
                   <span>وقت اللعب ({invoiceModal.durationFormatted})</span>
-                  <span className="font-bold">{invoiceModal.playingTotal} ج.م</span>
+                  <span className="font-bold">{Number(invoiceModal.playingTotal).toFixed(2)} ج.م</span>
                 </div>
               )}
               {(invoiceModal.orders || []).map((o, idx) => (
                 <div key={idx} className="flex justify-between">
                   <span>{o.name} ×{o.qty}</span>
-                  <span className="font-bold">{o.sellPrice * o.qty} ج.م</span>
+                  <span className="font-bold">{((Number(o.sellPrice) || 0) * (Number(o.qty) || 0)).toFixed(2)} ج.م</span>
                 </div>
               ))}
             </div>
 
             <div className="flex justify-between text-lg font-bold mb-6">
               <span>الإجمالي المطلوب:</span>
-              <span>{invoiceModal.grandTotal} ج.م</span>
+              <span>{Number(invoiceModal.grandTotal || 0).toFixed(2)} ج.م</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -1457,7 +1560,7 @@ function ProductRecipeModal({ inventory, onClose, onSave }) {
 
   const calculatedCost = recipe.reduce((sum, r) => {
     const ing = inventory.find(i => i.id === r.ingredientId);
-    return sum + (ing ? ing.costPerUnit * r.quantity : 0);
+    return sum + (ing ? (Number(ing.costPerUnit) || 0) * (Number(r.quantity) || 0) : 0);
   }, 0);
 
   return (
@@ -1577,7 +1680,7 @@ function UserModal({ onClose, onSave }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ name, role, pin, permissions });
+          onSave({ name, role, pin: String(pin).trim(), permissions });
         }}
         className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
       >
