@@ -1434,4 +1434,295 @@ function ReserveRoomModal({ room, onClose, onSave }) {
   const [time, setTime] = useState('');
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ customerName, time });
+        }}
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
+      >
+        <h3 className="font-bold text-lg text-white">حجز مسبق لـ {room.name}</h3>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">اسم العميل / رقم الهاتف</label>
+          <input required value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">موعد الحجز</label>
+          <input required type="time" value={time} onChange={e => setTime(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">تأكيد الحجز</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function IngredientModal({ onClose, onSave }) {
+  const [name, setName] = useState('');
+  const [unit, setUnit] = useState('جرام');
+  const [stock, setStock] = useState(0);
+  const [minStock, setMinStock] = useState(100);
+  const [costPerUnit, setCostPerUnit] = useState(0);
+
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ name, unit, stock: Number(stock), minStock: Number(minStock), costPerUnit: Number(costPerUnit) });
+        }}
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
+      >
+        <h3 className="font-bold text-lg text-white">إضافة مادة خام جديدة</h3>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">اسم المادة الخام</label>
+          <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: بن تركي، حليب، سكر..." className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">وحدة القياس</label>
+            <select value={unit} onChange={e => setUnit(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="جرام">جرام</option>
+              <option value="مل">مل</option>
+              <option value="قطعة">قطعة / علبة</option>
+              <option value="زجاجة">زجاجة</option>
+              <option value="كيس">كيس / باكيت</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">سعر التكلفة للوحدة (ج.م)</label>
+            <input required type="number" step="0.001" min="0" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">الرصيد الافتتاحي</label>
+            <input required type="number" min="0" value={stock} onChange={e => setStock(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">حد التنبيه للنواقص</label>
+            <input required type="number" min="0" value={minStock} onChange={e => setMinStock(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ المادة</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function RestockModal({ item, onClose, onSave }) {
+  const [addedQty, setAddedQty] = useState(0);
+  const [newUnitCost, setNewUnitCost] = useState(item.costPerUnit);
+
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(Number(addedQty), Number(newUnitCost));
+        }}
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
+      >
+        <h3 className="font-bold text-lg text-white">توريد كمية جديدة: {item.name}</h3>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">الكمية المشتراة ({item.unit})</label>
+          <input required type="number" min="1" value={addedQty} onChange={e => setAddedQty(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">سعر تكلفة الوحدة الجديدة (ج.م)</label>
+          <input required type="number" step="0.001" min="0" value={newUnitCost} onChange={e => setNewUnitCost(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-medium">إضافة للمخزون</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ProductRecipeModal({ inventory, onClose, onSave }) {
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('مشروبات ساخنة');
+  const [sellPrice, setSellPrice] = useState(0);
+  const [recipe, setRecipe] = useState([]);
+
+  const addIngredientRow = () => {
+    if (inventory.length === 0) return;
+    setRecipe([...recipe, { ingredientId: inventory[0].id, quantity: 1 }]);
+  };
+
+  const calculatedCost = recipe.reduce((sum, r) => {
+    const ing = inventory.find(i => i.id === r.ingredientId);
+    return sum + (ing ? (Number(ing.costPerUnit) || 0) * (Number(r.quantity) || 0) : 0);
+  }, 0);
+
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ name, category, sellPrice: Number(sellPrice), recipe });
+        }}
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-lg space-y-4 max-h-[90vh] overflow-y-auto"
+      >
+        <h3 className="font-bold text-lg text-white">إضافة مشروب جديد وتحديد مكوناته</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">اسم المشروب</label>
+            <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: موكا مثلج" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">التصنيف</label>
+            <input required value={category} onChange={e => setCategory(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-300">المواد الخام المستهلكة في المشروب:</span>
+            <button type="button" onClick={addIngredientRow} className="text-xs bg-indigo-600 text-white px-2.5 py-1 rounded-lg">
+              + إضافة مكون
+            </button>
+          </div>
+
+          {recipe.map((row, idx) => {
+            const selectedIng = inventory.find(i => i.id === row.ingredientId);
+            return (
+              <div key={idx} className="flex items-center gap-2">
+                <select
+                  value={row.ingredientId}
+                  onChange={e => {
+                    const updated = [...recipe];
+                    updated[idx].ingredientId = e.target.value;
+                    setRecipe(updated);
+                  }}
+                  className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                >
+                  {inventory.map(ing => (
+                    <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit})</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  value={row.quantity}
+                  onChange={e => {
+                    const updated = [...recipe];
+                    updated[idx].quantity = Number(e.target.value);
+                    setRecipe(updated);
+                  }}
+                  className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white text-center"
+                />
+                <span className="text-xs text-slate-400 w-10">{selectedIng?.unit}</span>
+                <button
+                  type="button"
+                  onClick={() => setRecipe(recipe.filter((_, i) => i !== idx))}
+                  className="text-rose-400 p-1"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })}
+          {recipe.length === 0 && <p className="text-xs text-slate-500">اضغط على "+ إضافة مكون" لربط المشروب بالمخزون.</p>}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 items-end">
+          <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl">
+            <span className="text-xs text-slate-400 block">التكلفة المحسوبة تلقائياً:</span>
+            <span className="text-lg font-bold text-rose-400">{calculatedCost.toFixed(2)} ج.م</span>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">سعر البيع للعميل (ج.م)</label>
+            <input required type="number" min="0" value={sellPrice} onChange={e => setSellPrice(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-bold" />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ المشروب</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function UserModal({ onClose, onSave }) {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('cashier');
+  const [pin, setPin] = useState('');
+  const [permissions, setPermissions] = useState(['rooms', 'pos']);
+
+  const allPerms = [
+    { id: 'dashboard', label: 'لوحة القيادة والأرباح' },
+    { id: 'rooms', label: 'الرومات والحجوزات' },
+    { id: 'pos', label: 'الكاشير السريع' },
+    { id: 'menu', label: 'المشروبات والوصفات' },
+    { id: 'inventory', label: 'المخزون والمواد الخام' },
+    { id: 'users', label: 'المستخدمون والصلاحيات' },
+    { id: 'reports', label: 'التقارير والفواتير' },
+  ];
+
+  const togglePerm = (id) => {
+    setPermissions(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ name, role, pin: String(pin).trim(), permissions });
+        }}
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
+      >
+        <h3 className="font-bold text-lg text-white">إضافة مستخدم جديد</h3>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">اسم الموظف</label>
+          <input required value={name} onChange={e => setName(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">الدور الوظيفي</label>
+            <select value={role} onChange={e => setRole(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="cashier">كاشير / موظف</option>
+              <option value="admin">مدير</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">رمز الدخول (PIN)</label>
+            <input required maxLength={6} value={pin} onChange={e => setPin(e.target.value)} placeholder="4 أرقام" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-2">تحديد الصلاحيات:</label>
+          <div className="grid grid-cols-2 gap-2">
+            {allPerms.map(p => (
+              <label key={p.id} className="flex items-center gap-2 text-xs text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={permissions.includes(p.id)}
+                  onChange={() => togglePerm(p.id)}
+                  className="accent-indigo-600"
+                />
+                <span>{p.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ المستخدم</button>
+        </div>
+      </form>
+    </div>
+  );
+}
