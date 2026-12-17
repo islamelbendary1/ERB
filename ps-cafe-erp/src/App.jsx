@@ -1,4 +1,73 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import os
+import zipfile
+
+project_dir = "ps-cafe-erp"
+os.makedirs(os.path.join(project_dir, "src"), exist_ok=True)
+
+package_json = """{
+  "name": "ps-cafe-erp",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^11.0.0",
+    "lucide-react": "^0.460.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.0",
+    "vite": "^6.0.0"
+  }
+}
+"""
+
+vite_config = """import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+})
+"""
+
+index_html = """<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PlayStation Cafe ERP</title>
+  </head>
+  <body class="bg-slate-950 text-slate-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+"""
+
+index_css = """@import "tailwindcss";
+"""
+
+main_jsx = """import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from './App.jsx'
+import './index.css'
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+)
+"""
+
+app_jsx = """import React, { useState, useEffect, useMemo } from 'react';
 import { initializeApp } from 'firebase/app';
 import { 
   getAuth, 
@@ -24,6 +93,7 @@ import {
   ShoppingCart, 
   LayoutDashboard, 
   Plus, 
+  Minus,
   Trash2, 
   Play, 
   Square, 
@@ -36,7 +106,15 @@ import {
   Calendar,
   Edit3,
   Printer,
-  X
+  X,
+  Landmark,
+  Wallet,
+  Sparkles,
+  Settings,
+  Percent,
+  UserCheck,
+  ArrowDownCircle,
+  CreditCard
 } from 'lucide-react';
 
 const firebaseConfig = {
@@ -54,17 +132,20 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const APP_ID = "ps-cafe-erp-v1";
 
-const ALL_PERMISSIONS = ['dashboard', 'rooms', 'pos', 'menu', 'inventory', 'users', 'reports'];
+const ALL_PERMISSIONS = [
+  'dashboard', 'rooms', 'pos', 'services', 'menu', 'inventory',
+  'treasuries', 'expenses', 'shifts', 'users', 'reports', 'settings'
+];
 
 const DEFAULT_USERS = [
-  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '1234', permissions: ALL_PERMISSIONS },
-  { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: '1111', permissions: ['rooms', 'pos'] }
+  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '2020asZX', permissions: ALL_PERMISSIONS },
+  { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: '2020asZX', permissions: ['rooms', 'pos', 'services', 'shifts', 'expenses'] }
 ];
 
 const DEFAULT_ROOMS = [
-  { id: 'room-1', name: 'Room 1 - VIP (PS5)', singlePrice: 50, multiPrice: 70, status: 'available', activeSession: null, reservations: [] },
-  { id: 'room-2', name: 'Room 2 - Standard (PS5)', singlePrice: 40, multiPrice: 60, status: 'available', activeSession: null, reservations: [] },
-  { id: 'room-3', name: 'Room 3 - Classic (PS4)', singlePrice: 30, multiPrice: 45, status: 'available', activeSession: null, reservations: [] },
+  { id: 'room-1', name: 'Room 1 - VIP', consoleType: 'PS5', singlePrice: 50, multiPrice: 70, status: 'available', activeSession: null, reservations: [] },
+  { id: 'room-2', name: 'Room 2 - Standard', consoleType: 'PS5', singlePrice: 40, multiPrice: 60, status: 'available', activeSession: null, reservations: [] },
+  { id: 'room-3', name: 'Room 3 - Classic', consoleType: 'PS4', singlePrice: 30, multiPrice: 45, status: 'available', activeSession: null, reservations: [] },
 ];
 
 const DEFAULT_INVENTORY = [
@@ -108,7 +189,30 @@ const DEFAULT_MENU = [
   }
 ];
 
+const DEFAULT_SERVICES = [
+  { id: 'srv-1', name: 'تزيين عيد ميلاد', price: 250, description: 'بالونات + تزيين الروم' },
+  { id: 'srv-2', name: 'تجهيز قاعة خاصة', price: 150, description: 'تجهيز إضافي للجلسات' },
+];
+
+const DEFAULT_TREASURIES = [
+  { id: 'tr-cash', name: 'الخزنة الرئيسية (كاش)', type: 'treasury', balance: 0 },
+  { id: 'tr-vf', name: 'محفظة فودافون كاش', type: 'bank', balance: 0 },
+  { id: 'tr-insta', name: 'إنستاباي / حساب بنكي', type: 'bank', balance: 0 },
+];
+
+const DEFAULT_PAYMENT_METHODS = [
+  { id: 'pm-cash', name: 'كاش (نقدي)', treasuryId: 'tr-cash' },
+  { id: 'pm-vf', name: 'فودافون كاش', treasuryId: 'tr-vf' },
+  { id: 'pm-insta', name: 'إنستاباي / فيزا', treasuryId: 'tr-insta' },
+];
+
+const DEFAULT_SETTINGS = {
+  shopName: 'PlayStation Cafe ERP',
+  logoUrl: ''
+};
+
 export default function App() {
+  // === 1. ALL HOOKS FIRST (Fixes React Error #310) ===
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [pinInput, setPinInput] = useState('');
@@ -122,19 +226,44 @@ export default function App() {
   const [rooms, setRooms] = useState(DEFAULT_ROOMS);
   const [inventory, setInventory] = useState(DEFAULT_INVENTORY);
   const [menu, setMenu] = useState(DEFAULT_MENU);
+  const [services, setServices] = useState(DEFAULT_SERVICES);
+  const [treasuries, setTreasuries] = useState(DEFAULT_TREASURIES);
+  const [paymentMethods, setPaymentMethods] = useState(DEFAULT_PAYMENT_METHODS);
+  const [expenses, setExpenses] = useState([]);
+  const [shifts, setShifts] = useState([]);
   const [sales, setSales] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
 
+  // Modals
   const [showRoomModal, setShowRoomModal] = useState(false);
   const [editingRoom, setEditingRoom] = useState(null);
   const [showOrderModal, setShowOrderModal] = useState(null);
+  const [checkoutRoomModal, setCheckoutRoomModal] = useState(null);
   const [showReserveModal, setShowReserveModal] = useState(null);
   const [invoiceModal, setInvoiceModal] = useState(null);
   const [showIngModal, setShowIngModal] = useState(false);
   const [restockModal, setRestockModal] = useState(null);
   const [showProductModal, setShowProductModal] = useState(false);
+  const [showServiceModal, setShowServiceModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
+  const [showTreasuryModal, setShowTreasuryModal] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
 
+  // POS State
   const [posCart, setPosCart] = useState([]);
+  const [posDiscountType, setPosDiscountType] = useState('amount'); // amount | percent
+  const [posDiscountValue, setPosDiscountValue] = useState(0);
+  const [posPaymentMethodId, setPosPaymentMethodId] = useState('pm-cash');
+  const [posCustomerName, setPosCustomerName] = useState('');
+  const [posCustomerPhone, setPosCustomerPhone] = useState('');
+
+  // Shift form state
+  const [shiftOpeningCash, setShiftOpeningCash] = useState(0);
+
+  // Settings form state
+  const [shopNameInput, setShopNameInput] = useState(DEFAULT_SETTINGS.shopName);
+  const [logoUrlInput, setLogoUrlInput] = useState(DEFAULT_SETTINGS.logoUrl);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -166,7 +295,6 @@ export default function App() {
 
   useEffect(() => {
     if (!firebaseUser) return;
-
     const getColRef = (colName) => collection(db, 'artifacts', APP_ID, 'public', 'data', colName);
 
     const unsubUsers = onSnapshot(getColRef('users'), async (snap) => {
@@ -183,22 +311,17 @@ export default function App() {
           }));
           setUsers(loaded.length ? loaded : DEFAULT_USERS);
         }
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setIsLoading(false);
-      }
+      } catch (e) { console.error(e); } finally { setIsLoading(false); }
     }, () => setIsLoading(false));
 
     const unsubRooms = onSnapshot(getColRef('rooms'), async (snap) => {
       try {
         if (snap.empty) {
-          for (const r of DEFAULT_ROOMS) {
-            await setDoc(doc(getColRef('rooms'), r.id), r);
-          }
+          for (const r of DEFAULT_ROOMS) await setDoc(doc(getColRef('rooms'), r.id), r);
         } else {
           setRooms(snap.docs.map(d => ({
             id: d.id,
+            consoleType: 'PS5',
             singlePrice: 40,
             multiPrice: 60,
             status: 'available',
@@ -207,50 +330,75 @@ export default function App() {
             ...d.data()
           })));
         }
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
     });
 
     const unsubInv = onSnapshot(getColRef('inventory'), async (snap) => {
       try {
         if (snap.empty) {
-          for (const i of DEFAULT_INVENTORY) {
-            await setDoc(doc(getColRef('inventory'), i.id), i);
-          }
+          for (const i of DEFAULT_INVENTORY) await setDoc(doc(getColRef('inventory'), i.id), i);
         } else {
-          setInventory(snap.docs.map(d => ({
-            id: d.id,
-            stock: 0,
-            minStock: 0,
-            costPerUnit: 0,
-            unit: 'وحدة',
-            ...d.data()
-          })));
+          setInventory(snap.docs.map(d => ({ id: d.id, stock: 0, minStock: 0, costPerUnit: 0, unit: 'وحدة', ...d.data() })));
         }
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
     });
 
     const unsubMenu = onSnapshot(getColRef('menu'), async (snap) => {
       try {
         if (snap.empty) {
-          for (const m of DEFAULT_MENU) {
-            await setDoc(doc(getColRef('menu'), m.id), m);
-          }
+          for (const m of DEFAULT_MENU) await setDoc(doc(getColRef('menu'), m.id), m);
         } else {
-          setMenu(snap.docs.map(d => ({
-            id: d.id,
-            sellPrice: 0,
-            recipe: [],
-            category: 'مشروبات',
-            ...d.data()
-          })));
+          setMenu(snap.docs.map(d => ({ id: d.id, sellPrice: 0, recipe: [], category: 'مشروبات', ...d.data() })));
         }
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
+    });
+
+    const unsubServices = onSnapshot(getColRef('services'), async (snap) => {
+      try {
+        if (snap.empty) {
+          for (const s of DEFAULT_SERVICES) await setDoc(doc(getColRef('services'), s.id), s);
+        } else {
+          setServices(snap.docs.map(d => ({ id: d.id, price: 0, description: '', ...d.data() })));
+        }
+      } catch (e) { console.error(e); }
+    });
+
+    const unsubTreasuries = onSnapshot(getColRef('treasuries'), async (snap) => {
+      try {
+        if (snap.empty) {
+          for (const t of DEFAULT_TREASURIES) await setDoc(doc(getColRef('treasuries'), t.id), t);
+        } else {
+          setTreasuries(snap.docs.map(d => ({ id: d.id, balance: 0, type: 'treasury', ...d.data() })));
+        }
+      } catch (e) { console.error(e); }
+    });
+
+    const unsubPayments = onSnapshot(getColRef('paymentMethods'), async (snap) => {
+      try {
+        if (snap.empty) {
+          for (const pm of DEFAULT_PAYMENT_METHODS) await setDoc(doc(getColRef('paymentMethods'), pm.id), pm);
+        } else {
+          const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          setPaymentMethods(list);
+          if (list.length > 0 && !posPaymentMethodId) setPosPaymentMethodId(list[0].id);
+        }
+      } catch (e) { console.error(e); }
+    });
+
+    const unsubExpenses = onSnapshot(getColRef('expenses'), (snap) => {
+      try {
+        const list = snap.docs.map(d => ({ id: d.id, amount: 0, timestamp: Date.now(), ...d.data() }));
+        list.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+        setExpenses(list);
+      } catch (e) { console.error(e); }
+    });
+
+    const unsubShifts = onSnapshot(getColRef('shifts'), (snap) => {
+      try {
+        const list = snap.docs.map(d => ({ id: d.id, openingCash: 0, openedAt: Date.now(), ...d.data() }));
+        list.sort((a, b) => (Number(b.openedAt) || 0) - (Number(a.openedAt) || 0));
+        setShifts(list);
+      } catch (e) { console.error(e); }
     });
 
     const unsubSales = onSnapshot(getColRef('sales'), (snap) => {
@@ -261,36 +409,65 @@ export default function App() {
           netProfit: 0,
           playingTotal: 0,
           ordersTotal: 0,
+          discountAmount: 0,
           orders: [],
           timestamp: Date.now(),
           ...d.data()
         }));
         list.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
         setSales(list);
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
+    });
+
+    const unsubSettings = onSnapshot(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'main'), async (snap) => {
+      try {
+        if (!snap.exists()) {
+          await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'main'), DEFAULT_SETTINGS);
+        } else {
+          const data = { ...DEFAULT_SETTINGS, ...snap.data() };
+          setSettings(data);
+          setShopNameInput(data.shopName || DEFAULT_SETTINGS.shopName);
+          setLogoUrlInput(data.logoUrl || '');
+        }
+      } catch (e) { console.error(e); }
     });
 
     return () => {
-      unsubUsers();
-      unsubRooms();
-      unsubInv();
-      unsubMenu();
-      unsubSales();
+      unsubUsers(); unsubRooms(); unsubInv(); unsubMenu(); unsubServices();
+      unsubTreasuries(); unsubPayments(); unsubExpenses(); unsubShifts();
+      unsubSales(); unsubSettings();
     };
   }, [firebaseUser]);
 
   const todayStats = useMemo(() => {
     const startOfDay = new Date().setHours(0, 0, 0, 0);
     const todaySales = (sales || []).filter(s => (Number(s?.timestamp) || 0) >= startOfDay);
-    const revenue = todaySales.reduce((sum, s) => sum + (Number(s?.grandTotal) || 0), 0);
-    const profit = todaySales.reduce((sum, s) => sum + (Number(s?.netProfit) || 0), 0);
+    const todayExpensesList = (expenses || []).filter(e => (Number(e?.timestamp) || 0) >= startOfDay);
+
+    const playingRevenue = todaySales.reduce((sum, s) => sum + (Number(s?.playingTotal) || 0), 0);
+    const ordersRevenue = todaySales.reduce((sum, s) => sum + (Number(s?.ordersTotal) || 0), 0);
+    const totalDiscounts = todaySales.reduce((sum, s) => sum + (Number(s?.discountAmount) || 0), 0);
+    const grossRevenue = todaySales.reduce((sum, s) => sum + (Number(s?.grandTotal) || 0), 0);
+    const totalExpenses = todayExpensesList.reduce((sum, e) => sum + (Number(e?.amount) || 0), 0);
+    const netProfit = todaySales.reduce((sum, s) => sum + (Number(s?.netProfit) || 0), 0) - totalExpenses;
+    const netInCashbox = grossRevenue - totalExpenses;
+
     const activeRoomsCount = (rooms || []).filter(r => r?.status === 'occupied').length;
     const lowStockCount = (inventory || []).filter(i => (Number(i?.stock) || 0) <= (Number(i?.minStock) || 0)).length;
-    return { revenue, profit, count: todaySales.length, activeRoomsCount, lowStockCount };
-  }, [sales, rooms, inventory]);
+    const totalTreasuriesBalance = (treasuries || []).reduce((sum, t) => sum + (Number(t?.balance) || 0), 0);
 
+    return {
+      playingRevenue, ordersRevenue, totalDiscounts, grossRevenue, totalExpenses,
+      netProfit, netInCashbox, count: todaySales.length, activeRoomsCount, lowStockCount,
+      totalTreasuriesBalance
+    };
+  }, [sales, expenses, rooms, inventory, treasuries]);
+
+  const activeShift = useMemo(() => {
+    return (shifts || []).find(s => s.status === 'open') || null;
+  }, [shifts]);
+
+  // === 2. HELPER FUNCTIONS ===
   const calculateProductCost = (recipe = []) => {
     if (!Array.isArray(recipe)) return 0;
     return recipe.reduce((total, item) => {
@@ -313,9 +490,16 @@ export default function App() {
     return Math.round(elapsedHours * (Number(session.hourlyRate) || 0) * 100) / 100;
   };
 
+  const calculateDiscount = (subtotal, type, value) => {
+    const val = Math.max(0, Number(value) || 0);
+    if (type === 'percent') return Math.min(subtotal, Math.round((subtotal * val) / 100 * 100) / 100);
+    return Math.min(subtotal, val);
+  };
+
   const deductInventoryForItems = async (orderItems) => {
     const deductions = {};
     (orderItems || []).forEach(item => {
+      if (item.isService) return;
       const prod = menu.find(m => m.id === item.productId);
       if (prod && Array.isArray(prod.recipe)) {
         prod.recipe.forEach(r => {
@@ -326,10 +510,15 @@ export default function App() {
 
     for (const [ingId, qtyToDeduct] of Object.entries(deductions)) {
       const ingRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'inventory', ingId);
-      await updateDoc(ingRef, {
-        stock: increment(-qtyToDeduct)
-      });
+      await updateDoc(ingRef, { stock: increment(-qtyToDeduct) });
     }
+  };
+
+  const addMoneyToTreasury = async (paymentMethodId, amount) => {
+    const pm = paymentMethods.find(p => p.id === paymentMethodId) || paymentMethods[0];
+    if (!pm || !pm.treasuryId || !amount) return;
+    const trRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'treasuries', pm.treasuryId);
+    await updateDoc(trRef, { balance: increment(Number(amount)) });
   };
 
   const handleLogin = (e) => {
@@ -343,7 +532,7 @@ export default function App() {
         ...found,
         permissions: Array.isArray(found.permissions) && found.permissions.length
           ? found.permissions
-          : (found.role === 'admin' ? ALL_PERMISSIONS : ['rooms', 'pos'])
+          : (found.role === 'admin' ? ALL_PERMISSIONS : ['rooms', 'pos', 'services', 'shifts'])
       };
       setCurrentUser(safeUser);
       setPinInput('');
@@ -351,10 +540,11 @@ export default function App() {
       setRuntimeError('');
       setActiveTab(safeUser.permissions[0] || 'rooms');
     } else {
-      setLoginError('رمز الدخول (PIN) غير صحيح');
+      setLoginError('كلمة المرور غير صحيحة');
     }
   };
 
+  // === 3. CONDITIONAL RETURNS (After all Hooks) ===
   if (isLoading) {
     return (
       <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center">
@@ -369,23 +559,27 @@ export default function App() {
       <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 w-full max-w-md shadow-2xl">
           <div className="flex flex-col items-center text-center mb-8">
-            <div className="w-16 h-16 bg-indigo-600/20 border border-indigo-500/30 rounded-2xl flex items-center justify-center mb-4">
-              <Gamepad2 className="w-9 h-9 text-indigo-400" />
-            </div>
-            <h1 className="text-2xl font-bold text-white">PlayStation Cafe ERP</h1>
+            {settings.logoUrl ? (
+              <img src={settings.logoUrl} alt="Logo" className="w-20 h-20 object-contain rounded-2xl mb-4 bg-slate-950 p-1 border border-slate-800" />
+            ) : (
+              <div className="w-16 h-16 bg-indigo-600/20 border border-indigo-500/30 rounded-2xl flex items-center justify-center mb-4">
+                <Gamepad2 className="w-9 h-9 text-indigo-400" />
+              </div>
+            )}
+            <h1 className="text-2xl font-bold text-white">{settings.shopName || 'PlayStation Cafe ERP'}</h1>
             <p className="text-slate-400 text-sm mt-1">نظام الإدارة السحابي المتكامل</p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">أدخل رمز الدخول السريع (PIN)</label>
+              <label className="block text-sm font-medium text-slate-300 mb-2">أدخل كلمة المرور</label>
               <input
                 type="password"
-                maxLength={6}
+                maxLength={24}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder="••••"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3.5 text-center text-2xl tracking-[0.5em] font-bold text-white focus:outline-none focus:border-indigo-500"
+                placeholder="••••••••"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3.5 text-center text-xl font-bold text-white focus:outline-none focus:border-indigo-500"
                 autoFocus
               />
             </div>
@@ -403,16 +597,12 @@ export default function App() {
               تسجيل الدخول للنظام
             </button>
           </form>
-
-          <div className="mt-6 pt-6 border-t border-slate-800/80 text-xs text-slate-500 text-center space-y-1">
-            <p>رموز الدخول التجريبية الافتراضية:</p>
-            <p className="text-slate-400">المدير العام: <span className="font-mono text-indigo-400">1234</span> | الكاشير: <span className="font-mono text-emerald-400">1111</span></p>
-          </div>
         </div>
       </div>
     );
   }
 
+  // === 4. ACTIONS ===
   const startRoomSession = async (room, mode) => {
     try {
       const hourlyRate = mode === 'single' ? Number(room.singlePrice) : Number(room.multiPrice);
@@ -427,42 +617,39 @@ export default function App() {
           startedBy: currentUser.name
         }
       });
-    } catch (e) {
-      setRuntimeError('تعذر بدء الجلسة، تأكد من اتصال قاعدة البيانات.');
-    }
+    } catch (e) { setRuntimeError('تعذر بدء الجلسة.'); }
   };
 
-  const addOrderToRoom = async (room, product) => {
+  const addOrderToRoom = async (room, item, qty = 1, isService = false) => {
     try {
       const session = room.activeSession;
       if (!session) return;
-
+      const cleanQty = Math.max(1, Number(qty) || 1);
       const existingOrders = [...(session.orders || [])];
-      const idx = existingOrders.findIndex(o => o.productId === product.id);
-      const unitCost = calculateProductCost(product.recipe);
+      const itemId = isService ? `srv_${item.id}` : item.id;
+      const idx = existingOrders.findIndex(o => o.productId === itemId);
+      const unitCost = isService ? 0 : calculateProductCost(item.recipe);
+      const sellPrice = isService ? Number(item.price) : Number(item.sellPrice);
 
       if (idx > -1) {
-        existingOrders[idx].qty += 1;
+        existingOrders[idx].qty += cleanQty;
       } else {
         existingOrders.push({
-          productId: product.id,
-          name: product.name,
-          sellPrice: Number(product.sellPrice) || 0,
+          productId: itemId,
+          name: item.name,
+          sellPrice: sellPrice || 0,
           unitCost,
-          qty: 1
+          qty: cleanQty,
+          isService
         });
       }
 
       const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
-      await updateDoc(roomRef, {
-        'activeSession.orders': existingOrders
-      });
-    } catch (e) {
-      setRuntimeError('تعذر إضافة المشروب للروم.');
-    }
+      await updateDoc(roomRef, { 'activeSession.orders': existingOrders });
+    } catch (e) { setRuntimeError('تعذر إضافة الطلب للروم.'); }
   };
 
-  const checkoutRoomSession = async (room) => {
+  const confirmRoomCheckout = async ({ room, paymentMethodId, discountType, discountValue, customerName, customerPhone }) => {
     try {
       const session = room.activeSession;
       if (!session) return;
@@ -473,40 +660,46 @@ export default function App() {
       const orders = Array.isArray(session.orders) ? session.orders : [];
       const ordersTotal = orders.reduce((sum, o) => sum + ((Number(o.sellPrice) || 0) * (Number(o.qty) || 0)), 0);
       const ordersCost = orders.reduce((sum, o) => sum + ((Number(o.unitCost) || 0) * (Number(o.qty) || 0)), 0);
-      const grandTotal = Math.round((playingTotal + ordersTotal) * 100) / 100;
+      const subtotal = Math.round((playingTotal + ordersTotal) * 100) / 100;
+      const discountAmount = calculateDiscount(subtotal, discountType, discountValue);
+      const grandTotal = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
       const netProfit = Math.round((grandTotal - ordersCost) * 100) / 100;
 
-      if (orders.length > 0) {
-        await deductInventoryForItems(orders);
-      }
+      const pm = paymentMethods.find(p => p.id === paymentMethodId) || paymentMethods[0];
+
+      if (orders.length > 0) await deductInventoryForItems(orders);
+      await addMoneyToTreasury(pm?.id, grandTotal);
 
       const saleRecord = {
         type: 'room_session',
-        roomName: room.name,
+        roomName: `${room.name} (${room.consoleType || 'PS5'})`,
         mode: session.mode,
         durationFormatted: formatDuration(durationMs),
         playingTotal,
         orders,
         ordersTotal,
         ordersCost,
+        subtotal,
+        discountAmount,
         grandTotal,
         netProfit,
+        paymentMethodName: pm?.name || 'كاش',
+        customerName: customerName || '',
+        customerPhone: customerPhone || '',
         cashier: currentUser.name,
+        shiftId: activeShift?.id || null,
         timestamp: endTime
       };
 
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), saleRecord);
-
-      const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id);
-      await updateDoc(roomRef, {
+      await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id), {
         status: 'available',
         activeSession: null
       });
 
+      setCheckoutRoomModal(null);
       setInvoiceModal(saleRecord);
-    } catch (e) {
-      setRuntimeError('حدث خطأ أثناء إنهاء الجلسة.');
-    }
+    } catch (e) { setRuntimeError('حدث خطأ أثناء إنهاء الجلسة.'); }
   };
 
   const handlePosCheckout = async () => {
@@ -515,9 +708,14 @@ export default function App() {
 
       const ordersTotal = posCart.reduce((sum, item) => sum + ((Number(item.sellPrice) || 0) * (Number(item.qty) || 0)), 0);
       const ordersCost = posCart.reduce((sum, item) => sum + ((Number(item.unitCost) || 0) * (Number(item.qty) || 0)), 0);
-      const netProfit = Math.round((ordersTotal - ordersCost) * 100) / 100;
+      const discountAmount = calculateDiscount(ordersTotal, posDiscountType, posDiscountValue);
+      const grandTotal = Math.max(0, Math.round((ordersTotal - discountAmount) * 100) / 100);
+      const netProfit = Math.round((grandTotal - ordersCost) * 100) / 100;
+
+      const pm = paymentMethods.find(p => p.id === posPaymentMethodId) || paymentMethods[0];
 
       await deductInventoryForItems(posCart);
+      await addMoneyToTreasury(pm?.id, grandTotal);
 
       const saleRecord = {
         type: 'pos_direct',
@@ -526,18 +724,74 @@ export default function App() {
         playingTotal: 0,
         ordersTotal,
         ordersCost,
-        grandTotal: ordersTotal,
+        subtotal: ordersTotal,
+        discountAmount,
+        grandTotal,
         netProfit,
+        paymentMethodName: pm?.name || 'كاش',
+        customerName: posCustomerName,
+        customerPhone: posCustomerPhone,
         cashier: currentUser.name,
+        shiftId: activeShift?.id || null,
         timestamp: Date.now()
       };
 
       await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sales'), saleRecord);
       setPosCart([]);
+      setPosDiscountValue(0);
+      setPosCustomerName('');
+      setPosCustomerPhone('');
       setInvoiceModal(saleRecord);
-    } catch (e) {
-      setRuntimeError('حدث خطأ أثناء إتمام البيع.');
-    }
+    } catch (e) { setRuntimeError('حدث خطأ أثناء إتمام البيع.'); }
+  };
+
+  const handleOpenShift = async (e) => {
+    e.preventDefault();
+    try {
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'shifts'), {
+        cashierName: currentUser.name,
+        openingCash: Number(shiftOpeningCash) || 0,
+        status: 'open',
+        openedAt: Date.now(),
+        closedAt: null,
+      });
+      setShiftOpeningCash(0);
+    } catch (err) { setRuntimeError('تعذر فتح الشيفت.'); }
+  };
+
+  const handleCloseShift = async (shift) => {
+    if (!window.confirm('هل أنت متأكد من إغلاق الشيفت الحالي؟')) return;
+    try {
+      const shiftSales = sales.filter(s => s.shiftId === shift.id);
+      const totalShiftSales = shiftSales.reduce((sum, s) => sum + (Number(s.grandTotal) || 0), 0);
+      await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'shifts', shift.id), {
+        status: 'closed',
+        closedAt: Date.now(),
+        totalSales: totalShiftSales,
+        ordersCount: shiftSales.length
+      });
+    } catch (err) { setRuntimeError('تعذر إغلاق الشيفت.'); }
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    try {
+      await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'main'), {
+        shopName: shopNameInput.trim() || 'PlayStation Cafe ERP',
+        logoUrl: logoUrlInput.trim()
+      });
+      alert('تم حفظ إعدادات المحل واللوجو بنجاح');
+    } catch (err) { setRuntimeError('تعذر حفظ الإعدادات.'); }
+  };
+
+  const handleLogoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setLogoUrlInput(String(reader.result || ''));
+    };
+    reader.readAsDataURL(file);
   };
 
   const userPerms = Array.isArray(currentUser?.permissions) ? currentUser.permissions : ALL_PERMISSIONS;
@@ -545,29 +799,42 @@ export default function App() {
     { id: 'dashboard', label: 'لوحة القيادة', icon: LayoutDashboard },
     { id: 'rooms', label: 'الرومات والحجوزات', icon: Gamepad2 },
     { id: 'pos', label: 'كاشير سريع', icon: ShoppingCart },
+    { id: 'services', label: 'الخدمات الإضافية', icon: Sparkles },
     { id: 'menu', label: 'المشروبات والوصفات', icon: Coffee },
     { id: 'inventory', label: 'المخزون والمواد الخام', icon: Package },
+    { id: 'treasuries', label: 'الخزائن والبنوك', icon: Landmark },
+    { id: 'expenses', label: 'المصروفات', icon: ArrowDownCircle },
+    { id: 'shifts', label: 'شيفتات الكاشير', icon: UserCheck },
+    { id: 'reports', label: 'التقرير اليومي والفواتير', icon: Receipt },
     { id: 'users', label: 'المستخدمون والصلاحيات', icon: Users },
-    { id: 'reports', label: 'التقارير والفواتير', icon: Receipt },
+    { id: 'settings', label: 'إعدادات المحل واللوجو', icon: Settings },
   ].filter(item => userPerms.includes(item.id));
+
+  const posSubtotal = posCart.reduce((s, i) => s + ((Number(i.sellPrice) || 0) * (Number(i.qty) || 0)), 0);
+  const posDiscountAmount = calculateDiscount(posSubtotal, posDiscountType, posDiscountValue);
+  const posGrandTotal = Math.max(0, posSubtotal - posDiscountAmount);
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans">
       <aside className="w-full md:w-64 bg-slate-900 border-b md:border-b-0 md:border-l border-slate-800 flex flex-col justify-between shrink-0">
-        <div>
-          <div className="p-5 border-b border-slate-800 flex items-center gap-3">
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-600/30">
-              <Gamepad2 className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h2 className="font-bold text-white leading-tight">PS Cafe ERP</h2>
+        <div className="overflow-y-auto">
+          <div className="p-4 border-b border-slate-800 flex items-center gap-3">
+            {settings.logoUrl ? (
+              <img src={settings.logoUrl} alt="Logo" className="w-10 h-10 object-contain rounded-xl bg-slate-950 p-0.5 border border-slate-700" />
+            ) : (
+              <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-600/30">
+                <Gamepad2 className="w-6 h-6 text-white" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h2 className="font-bold text-white leading-tight truncate text-sm">{settings.shopName}</h2>
               <span className="text-[11px] text-emerald-400 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل أونلاين
               </span>
             </div>
           </div>
 
-          <nav className="p-3 space-y-1">
+          <nav className="p-2 space-y-0.5">
             {navItems.map(item => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -575,16 +842,16 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                     isActive 
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20' 
                       : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
-                  <span>{item.label}</span>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                   {item.id === 'inventory' && todayStats.lowStockCount > 0 && (
-                    <span className="mr-auto bg-rose-500 text-white text-xs px-2 py-0.5 rounded-full">
+                    <span className="mr-auto bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">
                       {todayStats.lowStockCount}
                     </span>
                   )}
@@ -595,7 +862,7 @@ export default function App() {
         </div>
 
         <div className="p-4 border-t border-slate-800 bg-slate-900/50">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-bold text-white">{currentUser.name}</p>
               <p className="text-xs text-slate-400">{currentUser.role === 'admin' ? 'مدير النظام' : 'كاشير / موظف'}</p>
@@ -611,7 +878,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+      <main className="flex-1 p-4 md:p-6 overflow-y-auto">
         {runtimeError && (
           <div className="mb-4 bg-rose-500/10 border border-rose-500/30 text-rose-300 px-4 py-3 rounded-xl flex items-center justify-between text-sm">
             <span>{runtimeError}</span>
@@ -619,88 +886,72 @@ export default function App() {
           </div>
         )}
 
+        {/* === DASHBOARD === */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div>
               <h1 className="text-2xl font-bold text-white">لوحة القيادة والملخص اليومي</h1>
-              <p className="text-slate-400 text-sm">متابعة حية للإيرادات، الأرباح، وحالة الرومات والمخزون</p>
+              <p className="text-slate-400 text-sm">متابعة شاملة للإيراد اليومي، التايمات، المشاريب، المصروفات، وصافي الخزنة</p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-sm">إيرادات اليوم</span>
-                  <DollarSign className="w-5 h-5 text-emerald-400" />
-                </div>
-                <p className="text-2xl font-bold text-white">{todayStats.revenue.toFixed(2)} <span className="text-sm font-normal text-slate-400">ج.م</span></p>
-                <p className="text-xs text-slate-500 mt-1">من {todayStats.count} فاتورة اليوم</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400 mb-1">الإيراد اليومي</p>
+                <p className="text-xl font-bold text-white">{todayStats.grossRevenue.toFixed(2)} ج.م</p>
+                <p className="text-[11px] text-slate-500 mt-1">{todayStats.count} فاتورة</p>
               </div>
-
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-sm">صافي أرباح اليوم</span>
-                  <TrendingUp className="w-5 h-5 text-indigo-400" />
-                </div>
-                <p className="text-2xl font-bold text-indigo-400">{todayStats.profit.toFixed(2)} <span className="text-sm font-normal text-slate-400">ج.م</span></p>
-                <p className="text-xs text-slate-500 mt-1">بعد خصم تكلفة المواد الخام</p>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400 mb-1">إجمالي التايمات</p>
+                <p className="text-xl font-bold text-amber-400">{todayStats.playingRevenue.toFixed(2)} ج.م</p>
               </div>
-
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-sm">الرومات المشغولة حالياً</span>
-                  <Gamepad2 className="w-5 h-5 text-amber-400" />
-                </div>
-                <p className="text-2xl font-bold text-white">{todayStats.activeRoomsCount} <span className="text-sm font-normal text-slate-400">/ {rooms.length}</span></p>
-                <p className="text-xs text-slate-500 mt-1">جلسات نشطة الآن</p>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400 mb-1">المشاريب والخدمات</p>
+                <p className="text-xl font-bold text-sky-400">{todayStats.ordersRevenue.toFixed(2)} ج.م</p>
               </div>
-
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-sm">تنبيهات المخزون</span>
-                  <AlertTriangle className={`w-5 h-5 ${todayStats.lowStockCount > 0 ? 'text-rose-500' : 'text-emerald-400'}`} />
-                </div>
-                <p className="text-2xl font-bold text-white">{todayStats.lowStockCount}</p>
-                <p className="text-xs text-slate-500 mt-1">أصناف وصلت للحد الأدنى</p>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400 mb-1">الخصومات</p>
+                <p className="text-xl font-bold text-purple-400">{todayStats.totalDiscounts.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400 mb-1">المصروفات</p>
+                <p className="text-xl font-bold text-rose-400">{todayStats.totalExpenses.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-emerald-950/40 border border-emerald-500/40 p-4 rounded-2xl">
+                <p className="text-xs text-emerald-300 mb-1 font-semibold">الصافي في الخزنة اليوم</p>
+                <p className="text-xl font-bold text-emerald-400">{todayStats.netInCashbox.toFixed(2)} ج.م</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
                 <h3 className="font-bold text-white mb-4 flex items-center gap-2">
-                  <AlertTriangle className="w-5 h-5 text-rose-500" /> نواقص المواد الخام
+                  <Landmark className="w-5 h-5 text-indigo-400" /> أرصدة الخزائن والبنوك الحالية
                 </h3>
-                {inventory.filter(i => (Number(i.stock) || 0) <= (Number(i.minStock) || 0)).length === 0 ? (
-                  <p className="text-slate-400 text-sm py-4">جميع المواد الخام متوفرة بكميات آمنة.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {inventory.filter(i => (Number(i.stock) || 0) <= (Number(i.minStock) || 0)).map(item => (
-                      <div key={item.id} className="flex items-center justify-between bg-rose-500/10 border border-rose-500/20 p-3 rounded-xl">
-                        <div>
-                          <p className="font-medium text-rose-200">{item.name}</p>
-                          <p className="text-xs text-rose-400">الحد الأدنى: {item.minStock} {item.unit}</p>
-                        </div>
-                        <span className="font-bold text-rose-400">{item.stock} {item.unit}</span>
+                <div className="space-y-2.5">
+                  {treasuries.map(tr => (
+                    <div key={tr.id} className="flex items-center justify-between bg-slate-950 border border-slate-800 p-3 rounded-xl">
+                      <div>
+                        <p className="font-medium text-white text-sm">{tr.name}</p>
+                        <p className="text-[11px] text-slate-400">{tr.type === 'bank' ? 'حساب بنكي / محفظة' : 'خزنة نقدية'}</p>
                       </div>
-                    ))}
-                  </div>
-                )}
+                      <span className="font-bold text-emerald-400">{Number(tr.balance || 0).toFixed(2)} ج.م</span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
                 <h3 className="font-bold text-white mb-4 flex items-center gap-2">
                   <Receipt className="w-5 h-5 text-indigo-400" /> أحدث العمليات
                 </h3>
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {sales.slice(0, 5).map(sale => (
-                    <div key={sale.id} className="flex items-center justify-between bg-slate-950/60 border border-slate-800 p-3 rounded-xl">
+                    <div key={sale.id} className="flex items-center justify-between bg-slate-950 border border-slate-800 p-3 rounded-xl">
                       <div>
-                        <p className="font-medium text-slate-200">{sale.roomName}</p>
-                        <p className="text-xs text-slate-500">{new Date(sale.timestamp).toLocaleTimeString('ar-EG')} • {sale.cashier}</p>
+                        <p className="font-medium text-slate-200 text-sm">{sale.roomName}</p>
+                        <p className="text-[11px] text-slate-500">{new Date(sale.timestamp).toLocaleTimeString('ar-EG')} • {sale.paymentMethodName || 'كاش'}</p>
                       </div>
-                      <div className="text-left">
-                        <p className="font-bold text-emerald-400">{Number(sale.grandTotal || 0).toFixed(2)} ج.م</p>
-                        <p className="text-[11px] text-slate-400">ربح: {Number(sale.netProfit || 0).toFixed(2)} ج.م</p>
-                      </div>
+                      <p className="font-bold text-emerald-400 text-sm">{Number(sale.grandTotal || 0).toFixed(2)} ج.م</p>
                     </div>
                   ))}
                   {sales.length === 0 && <p className="text-slate-400 text-sm">لا توجد مبيعات مسجلة بعد.</p>}
@@ -710,21 +961,20 @@ export default function App() {
           </div>
         )}
 
+        {/* === ROOMS === */}
         {activeTab === 'rooms' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-bold text-white">إدارة الرومات والحجوزات</h1>
-                <p className="text-slate-400 text-sm">التحكم في الجلسات، أسعار الساعات، الطلبات، والحجوزات المسبقة</p>
+                <p className="text-slate-400 text-sm">اختيار نوع الجهاز (PS4 / PS5)، تعديل أسعار السنجل والمالتي، والطلبات</p>
               </div>
-              {currentUser.role === 'admin' && (
-                <button
-                  onClick={() => { setEditingRoom(null); setShowRoomModal(true); }}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2 transition"
-                >
-                  <Plus className="w-5 h-5" /> إضافة روم جديدة
-                </button>
-              )}
+              <button
+                onClick={() => { setEditingRoom(null); setShowRoomModal(true); }}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2 transition"
+              >
+                <Plus className="w-5 h-5" /> إضافة روم جديدة
+              </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -738,17 +988,18 @@ export default function App() {
                   <div
                     key={room.id}
                     className={`rounded-2xl border p-5 flex flex-col justify-between transition ${
-                      isOccupied 
-                        ? 'bg-slate-900 border-amber-500/50 shadow-lg shadow-amber-500/5' 
-                        : 'bg-slate-900 border-slate-800'
+                      isOccupied ? 'bg-slate-900 border-amber-500/50' : 'bg-slate-900 border-slate-800'
                     }`}
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2 mb-4">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className={`w-3 h-3 rounded-full ${isOccupied ? 'bg-amber-500 animate-ping' : 'bg-emerald-500'}`}></span>
                             <h3 className="font-bold text-lg text-white">{room.name}</h3>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${room.consoleType === 'PS5' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-slate-700 text-slate-200'}`}>
+                              {room.consoleType || 'PS5'}
+                            </span>
                           </div>
                           <p className="text-xs text-slate-400 mt-1">
                             سنجل: <span className="text-slate-200 font-semibold">{room.singlePrice} ج.م/س</span> • 
@@ -756,14 +1007,15 @@ export default function App() {
                           </p>
                         </div>
 
-                        {currentUser.role === 'admin' && !isOccupied && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() => { setEditingRoom(room); setShowRoomModal(true); }}
-                              className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => { setEditingRoom(room); setShowRoomModal(true); }}
+                            title="تعديل الروم"
+                            className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          {!isOccupied && (
                             <button
                               onClick={async () => {
                                 if (window.confirm('هل أنت متأكد من حذف هذه الروم؟')) {
@@ -774,15 +1026,15 @@ export default function App() {
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
 
                       {isOccupied ? (
                         <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 mb-4 space-y-3">
                           <div className="flex items-center justify-between">
                             <span className="text-xs px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-400 font-medium">
-                              {room.activeSession.mode === 'single' ? 'وضع Single' : 'وضع Multi'} ({room.activeSession.hourlyRate} ج.م/س)
+                              {room.activeSession.mode === 'single' ? 'Single' : 'Multi'} ({room.activeSession.hourlyRate} ج.م/س)
                             </span>
                             <span className="font-mono text-xl font-bold text-amber-400 flex items-center gap-1.5">
                               <Clock className="w-4 h-4" />
@@ -796,7 +1048,7 @@ export default function App() {
                               <span className="text-white font-medium">{playingCost.toFixed(2)} ج.م</span>
                             </div>
                             <div className="flex justify-between text-slate-400">
-                              <span>المشروبات ({(room.activeSession.orders || []).reduce((s, o) => s + (Number(o.qty) || 0), 0)}):</span>
+                              <span>المشاريب والخدمات:</span>
                               <span className="text-white font-medium">{ordersTotal.toFixed(2)} ج.م</span>
                             </div>
                             <div className="flex justify-between text-base font-bold text-emerald-400 pt-1 border-t border-slate-800/80">
@@ -821,28 +1073,6 @@ export default function App() {
                           <p className="text-xs text-slate-500 mt-1">اختر وضع اللعب لبدء الجلسة</p>
                         </div>
                       )}
-
-                      {(room.reservations || []).length > 0 && (
-                        <div className="mb-4 bg-indigo-950/30 border border-indigo-500/20 rounded-xl p-3">
-                          <p className="text-xs font-bold text-indigo-300 mb-1.5 flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5" /> حجوزات قادمة:
-                          </p>
-                          {room.reservations.map((res, i) => (
-                            <div key={i} className="flex items-center justify-between text-xs text-slate-300 py-1">
-                              <span>{res.customerName} ({res.time})</span>
-                              <button
-                                onClick={async () => {
-                                  const updated = room.reservations.filter((_, idx) => idx !== i);
-                                  await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', room.id), { reservations: updated });
-                                }}
-                                className="text-rose-400 hover:underline"
-                              >
-                                إلغاء
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -852,10 +1082,10 @@ export default function App() {
                             onClick={() => setShowOrderModal(room)}
                             className="bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition"
                           >
-                            <Coffee className="w-4 h-4" /> إضافة مشروب
+                            <Coffee className="w-4 h-4" /> طلب / خدمة
                           </button>
                           <button
-                            onClick={() => checkoutRoomSession(room)}
+                            onClick={() => setCheckoutRoomModal(room)}
                             className="bg-rose-600 hover:bg-rose-500 text-white py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition"
                           >
                             <Square className="w-4 h-4" /> إنهاء وحساب
@@ -893,88 +1123,387 @@ export default function App() {
           </div>
         )}
 
+        {/* === POS === */}
         {activeTab === 'pos' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-4">
+            <div className="lg:col-span-2 space-y-5">
               <div>
                 <h1 className="text-2xl font-bold text-white">كاشير البيع المباشر (تيك أواي)</h1>
-                <p className="text-slate-400 text-sm">بيع المشروبات مباشرة مع خصم تلقائي لمكوناتها من المخزون</p>
+                <p className="text-slate-400 text-sm">إضافة مشروبات وخدمات، تعديل الكمية، تطبيق خصم، واختيار طريقة الدفع</p>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                {menu.map(prod => (
-                  <button
-                    key={prod.id}
-                    onClick={() => {
-                      const unitCost = calculateProductCost(prod.recipe);
-                      setPosCart(prev => {
-                        const exists = prev.find(i => i.productId === prod.id);
-                        if (exists) {
-                          return prev.map(i => i.productId === prod.id ? { ...i, qty: i.qty + 1 } : i);
-                        }
-                        return [...prev, { productId: prod.id, name: prod.name, sellPrice: Number(prod.sellPrice) || 0, unitCost, qty: 1 }];
-                      });
-                    }}
-                    className="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/50 p-4 rounded-2xl text-right transition flex flex-col justify-between"
-                  >
-                    <div>
-                      <span className="text-[11px] text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded">{prod.category}</span>
-                      <h3 className="font-bold text-white mt-2">{prod.name}</h3>
-                    </div>
-                    <p className="text-lg font-bold text-emerald-400 mt-4">{prod.sellPrice} ج.م</p>
-                  </button>
-                ))}
+              <div>
+                <h3 className="text-sm font-bold text-slate-300 mb-3 flex items-center gap-2"><Coffee className="w-4 h-4 text-indigo-400" /> المشروبات</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {menu.map(prod => (
+                    <button
+                      key={prod.id}
+                      onClick={() => {
+                        const unitCost = calculateProductCost(prod.recipe);
+                        setPosCart(prev => {
+                          const exists = prev.find(i => i.productId === prod.id);
+                          if (exists) return prev.map(i => i.productId === prod.id ? { ...i, qty: i.qty + 1 } : i);
+                          return [...prev, { productId: prod.id, name: prod.name, sellPrice: Number(prod.sellPrice) || 0, unitCost, qty: 1, isService: false }];
+                        });
+                      }}
+                      className="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/50 p-4 rounded-2xl text-right transition"
+                    >
+                      <span className="text-[10px] text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded">{prod.category}</span>
+                      <h3 className="font-bold text-white mt-2 text-sm">{prod.name}</h3>
+                      <p className="text-base font-bold text-emerald-400 mt-2">{prod.sellPrice} ج.م</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-bold text-slate-300 mb-3 flex items-center gap-2"><Sparkles className="w-4 h-4 text-amber-400" /> الخدمات الإضافية</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {services.map(srv => (
+                    <button
+                      key={srv.id}
+                      onClick={() => {
+                        const srvId = `srv_${srv.id}`;
+                        setPosCart(prev => {
+                          const exists = prev.find(i => i.productId === srvId);
+                          if (exists) return prev.map(i => i.productId === srvId ? { ...i, qty: i.qty + 1 } : i);
+                          return [...prev, { productId: srvId, name: srv.name, sellPrice: Number(srv.price) || 0, unitCost: 0, qty: 1, isService: true }];
+                        });
+                      }}
+                      className="bg-slate-900 hover:bg-slate-800 border border-amber-500/20 hover:border-amber-500/60 p-4 rounded-2xl text-right transition"
+                    >
+                      <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">خدمة</span>
+                      <h3 className="font-bold text-white mt-2 text-sm">{srv.name}</h3>
+                      <p className="text-base font-bold text-amber-400 mt-2">{srv.price} ج.م</p>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between h-fit">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between h-fit space-y-4">
               <div>
                 <h3 className="font-bold text-lg text-white border-b border-slate-800 pb-3 mb-4 flex items-center gap-2">
                   <ShoppingCart className="w-5 h-5 text-indigo-400" /> الفاتورة الحالية
                 </h3>
 
                 {posCart.length === 0 ? (
-                  <p className="text-slate-500 text-sm text-center py-8">اختر مشروباً لإضافته للفاتورة</p>
+                  <p className="text-slate-500 text-sm text-center py-6">اختر مشروباً أو خدمة</p>
                 ) : (
-                  <div className="space-y-3 mb-6">
+                  <div className="space-y-2.5 max-h-60 overflow-y-auto mb-4">
                     {posCart.map(item => (
-                      <div key={item.productId} className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                        <div>
-                          <p className="font-medium text-white text-sm">{item.name}</p>
-                          <p className="text-xs text-slate-400">{item.sellPrice} × {item.qty}</p>
+                      <div key={item.productId} className="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-800 gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-white text-xs truncate">{item.name}</p>
+                          <p className="text-[11px] text-slate-400">{item.sellPrice} ج.م</p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-emerald-400 text-sm">{item.sellPrice * item.qty} ج.م</span>
+                        <div className="flex items-center gap-1">
                           <button
-                            onClick={() => setPosCart(prev => prev.filter(i => i.productId !== item.productId))}
-                            className="text-rose-400 hover:bg-rose-500/10 p-1 rounded"
+                            onClick={() => setPosCart(prev => prev.map(i => i.productId === item.productId ? { ...i, qty: Math.max(1, i.qty - 1) } : i))}
+                            className="bg-slate-800 hover:bg-slate-700 p-1 rounded text-white"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <input
+                            type="number"
+                            min="1"
+                            value={item.qty}
+                            onChange={e => {
+                              const val = Math.max(1, Number(e.target.value) || 1);
+                              setPosCart(prev => prev.map(i => i.productId === item.productId ? { ...i, qty: val } : i));
+                            }}
+                            className="w-11 bg-slate-900 border border-slate-700 rounded text-center text-xs py-1 text-white"
+                          />
+                          <button
+                            onClick={() => setPosCart(prev => prev.map(i => i.productId === item.productId ? { ...i, qty: i.qty + 1 } : i))}
+                            className="bg-slate-800 hover:bg-slate-700 p-1 rounded text-white"
+                          >
+                            <Plus className="w-3 h-3" />
                           </button>
                         </div>
+                        <button
+                          onClick={() => setPosCart(prev => prev.filter(i => i.productId !== item.productId))}
+                          className="text-rose-400 hover:bg-rose-500/10 p-1 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     ))}
                   </div>
                 )}
+
+                <div className="space-y-3 border-t border-slate-800 pt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={posCustomerName} onChange={e => setPosCustomerName(e.target.value)} placeholder="اسم العميل (اختياري)" className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+                    <input value={posCustomerPhone} onChange={e => setPosCustomerPhone(e.target.value)} placeholder="رقم الهاتف (اختياري)" className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select value={posDiscountType} onChange={e => setPosDiscountType(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white">
+                      <option value="amount">خصم (ج.م)</option>
+                      <option value="percent">خصم (%)</option>
+                    </select>
+                    <input type="number" min="0" value={posDiscountValue} onChange={e => setPosDiscountValue(e.target.value)} placeholder="قيمة الخصم" className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">طريقة الدفع</label>
+                    <select value={posPaymentMethodId} onChange={e => setPosPaymentMethodId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+                      {paymentMethods.map(pm => (
+                        <option key={pm.id} value={pm.id}>{pm.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
-              <div className="border-t border-slate-800 pt-4 space-y-4">
-                <div className="flex justify-between items-center text-lg font-bold">
-                  <span className="text-slate-300">الإجمالي:</span>
-                  <span className="text-emerald-400">{posCart.reduce((s, i) => s + ((Number(i.sellPrice) || 0) * (Number(i.qty) || 0)), 0)} ج.م</span>
+              <div className="border-t border-slate-800 pt-3 space-y-2 text-sm">
+                <div className="flex justify-between text-slate-400">
+                  <span>المجموع:</span><span>{posSubtotal.toFixed(2)} ج.م</span>
+                </div>
+                {posDiscountAmount > 0 && (
+                  <div className="flex justify-between text-purple-400">
+                    <span>الخصم:</span><span>- {posDiscountAmount.toFixed(2)} ج.م</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center text-lg font-bold pt-1">
+                  <span className="text-slate-200">الإجمالي:</span>
+                  <span className="text-emerald-400">{posGrandTotal.toFixed(2)} ج.م</span>
                 </div>
                 <button
                   disabled={posCart.length === 0}
                   onClick={handlePosCheckout}
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold py-3 rounded-xl transition"
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold py-3 rounded-xl transition mt-2"
                 >
-                  إتمام البيع وخصم المخزون
+                  إتمام البيع وإصدار الفاتورة
                 </button>
               </div>
             </div>
           </div>
         )}
 
+        {/* === SERVICES === */}
+        {activeTab === 'services' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-white">الخدمات الإضافية</h1>
+                <p className="text-slate-400 text-sm">مثل تزيين عيد ميلاد، تجهيز قاعة، أو أي خدمة أخرى</p>
+              </div>
+              <button onClick={() => setShowServiceModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
+                <Plus className="w-5 h-5" /> إضافة خدمة جديدة
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {services.map(srv => (
+                <div key={srv.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex justify-between items-start">
+                  <div>
+                    <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded">خدمة</span>
+                    <h3 className="font-bold text-lg text-white mt-2">{srv.name}</h3>
+                    <p className="text-xs text-slate-400 mt-1">{srv.description}</p>
+                    <p className="text-lg font-bold text-emerald-400 mt-3">{srv.price} ج.م</p>
+                  </div>
+                  <button
+                    onClick={async () => {
+                      if (window.confirm('حذف هذه الخدمة؟')) {
+                        await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'services', srv.id));
+                      }
+                    }}
+                    className="text-slate-500 hover:text-rose-400 p-1"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* === TREASURIES & PAYMENT METHODS === */}
+        {activeTab === 'treasuries' && (
+          <div className="space-y-8">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-white">الخزائن والبنوك (Banks & Treasuries)</h1>
+                  <p className="text-slate-400 text-sm">متابعة أرصدة الخزنة النقدية والحسابات البنكية والمحافظ</p>
+                </div>
+                <button onClick={() => setShowTreasuryModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
+                  <Plus className="w-5 h-5" /> إضافة خزنة / بنك
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {treasuries.map(tr => (
+                  <div key={tr.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs px-2.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">
+                        {tr.type === 'bank' ? 'بنك / محفظة' : 'خزنة نقدية'}
+                      </span>
+                      {tr.type === 'bank' ? <Landmark className="w-5 h-5 text-indigo-400" /> : <Wallet className="w-5 h-5 text-emerald-400" />}
+                    </div>
+                    <h3 className="font-bold text-white text-lg">{tr.name}</h3>
+                    <p className="text-2xl font-bold text-emerald-400">{Number(tr.balance || 0).toFixed(2)} ج.م</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold text-white flex items-center gap-2"><CreditCard className="w-5 h-5 text-amber-400" /> طرق الدفع (Payment Methods)</h2>
+                  <p className="text-slate-400 text-sm">ربط كل طريقة دفع بالخزنة أو البنك الذي يتم التحصيل عليه</p>
+                </div>
+                <button onClick={() => setShowPaymentModal(true)} className="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-2">
+                  <Plus className="w-4 h-4" /> إضافة طريقة دفع
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {paymentMethods.map(pm => {
+                  const tr = treasuries.find(t => t.id === pm.treasuryId);
+                  return (
+                    <div key={pm.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex justify-between items-center">
+                      <div>
+                        <p className="font-bold text-white">{pm.name}</p>
+                        <p className="text-xs text-slate-400">مربوطة بـ: {tr ? tr.name : 'غير محدد'}</p>
+                      </div>
+                      <button
+                        onClick={async () => {
+                          if (window.confirm('حذف طريقة الدفع؟')) {
+                            await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'paymentMethods', pm.id));
+                          }
+                        }}
+                        className="text-slate-500 hover:text-rose-400 p-1"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* === EXPENSES === */}
+        {activeTab === 'expenses' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-white">المصروفات</h1>
+                <p className="text-slate-400 text-sm">يتم خصم كل مصروف تلقائياً من رصيد الخزنة المحددة ومن صافي اليوم</p>
+              </div>
+              <button onClick={() => setShowExpenseModal(true)} className="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
+                <Plus className="w-5 h-5" /> تسجيل مصروف جديد
+              </button>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-sm">
+                  <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th className="p-4">التاريخ</th>
+                      <th className="p-4">البيان / الوصف</th>
+                      <th className="p-4">الخزنة</th>
+                      <th className="p-4">المبلغ</th>
+                      <th className="p-4">بواسطة</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {expenses.map(exp => {
+                      const tr = treasuries.find(t => t.id === exp.treasuryId);
+                      return (
+                        <tr key={exp.id} className="hover:bg-slate-800/40">
+                          <td className="p-4 text-slate-400">{new Date(exp.timestamp).toLocaleString('ar-EG')}</td>
+                          <td className="p-4 font-bold text-white">{exp.title}</td>
+                          <td className="p-4 text-slate-300">{tr ? tr.name : '-'}</td>
+                          <td className="p-4 font-bold text-rose-400">- {Number(exp.amount || 0).toFixed(2)} ج.م</td>
+                          <td className="p-4 text-slate-400">{exp.byUser}</td>
+                        </tr>
+                      );
+                    })}
+                    {expenses.length === 0 && (
+                      <tr><td colSpan={5} className="p-6 text-center text-slate-500">لا توجد مصروفات مسجلة بعد.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* === SHIFTS === */}
+        {activeTab === 'shifts' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold text-white">شيفتات الكاشير</h1>
+              <p className="text-slate-400 text-sm">فتح وإغلاق شيفت الكاشير ومتابعة مبيعات كل وردية</p>
+            </div>
+
+            {activeShift ? (
+              <div className="bg-emerald-950/30 border border-emerald-500/40 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full">شيفت مفتوح حالياً</span>
+                  <h3 className="text-xl font-bold text-white mt-2">الكاشير: {activeShift.cashierName}</h3>
+                  <p className="text-sm text-slate-300 mt-1">بدأ في: {new Date(activeShift.openedAt).toLocaleString('ar-EG')} • عهدة البداية: {activeShift.openingCash} ج.م</p>
+                </div>
+                <button
+                  onClick={() => handleCloseShift(activeShift)}
+                  className="bg-rose-600 hover:bg-rose-500 text-white px-6 py-3 rounded-xl font-bold"
+                >
+                  إغلاق الشيفت الحالي
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleOpenShift} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-end gap-4">
+                <div className="flex-1 min-w-[200px]">
+                  <label className="block text-xs text-slate-400 mb-1">عهدة بداية الشيفت (ج.م)</label>
+                  <input type="number" min="0" value={shiftOpeningCash} onChange={e => setShiftOpeningCash(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white" />
+                </div>
+                <button type="submit" className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2.5 rounded-xl font-bold">
+                  فتح شيفت جديد باسم ({currentUser.name})
+                </button>
+              </form>
+            )}
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <table className="w-full text-right text-sm">
+                <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th className="p-4">الكاشير</th>
+                    <th className="p-4">وقت الفتح</th>
+                    <th className="p-4">وقت الإغلاق</th>
+                    <th className="p-4">عهدة البداية</th>
+                    <th className="p-4">مبيعات الشيفت</th>
+                    <th className="p-4">الحالة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {shifts.map(sh => (
+                    <tr key={sh.id} className="hover:bg-slate-800/40">
+                      <td className="p-4 font-bold text-white">{sh.cashierName}</td>
+                      <td className="p-4 text-slate-400">{new Date(sh.openedAt).toLocaleString('ar-EG')}</td>
+                      <td className="p-4 text-slate-400">{sh.closedAt ? new Date(sh.closedAt).toLocaleString('ar-EG') : '-'}</td>
+                      <td className="p-4 text-slate-300">{sh.openingCash} ج.م</td>
+                      <td className="p-4 font-bold text-emerald-400">{sh.totalSales ? `${Number(sh.totalSales).toFixed(2)} ج.م` : '-'}</td>
+                      <td className="p-4">
+                        <span className={`px-2 py-0.5 rounded text-xs ${sh.status === 'open' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400'}`}>
+                          {sh.status === 'open' ? 'مفتوح' : 'مغلق'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* === MENU === */}
         {activeTab === 'menu' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -982,21 +1511,15 @@ export default function App() {
                 <h1 className="text-2xl font-bold text-white">قائمة المشروبات والوصفات (Recipes)</h1>
                 <p className="text-slate-400 text-sm">ربط كل مشروب بمكوناته الخام لحساب التكلفة الفعلية وصافي الربح تلقائياً</p>
               </div>
-              <button
-                onClick={() => setShowProductModal(true)}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2 transition"
-              >
+              <button onClick={() => setShowProductModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
                 <Plus className="w-5 h-5" /> إضافة مشروب جديد
               </button>
             </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {menu.map(prod => {
                 const cost = calculateProductCost(prod.recipe);
                 const sell = Number(prod.sellPrice) || 0;
                 const profit = sell - cost;
-                const margin = sell > 0 ? Math.round((profit / sell) * 100) : 0;
-
                 return (
                   <div key={prod.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
                     <div>
@@ -1005,45 +1528,15 @@ export default function App() {
                           <span className="text-xs text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded">{prod.category}</span>
                           <h3 className="font-bold text-lg text-white mt-1.5">{prod.name}</h3>
                         </div>
-                        <button
-                          onClick={async () => {
-                            if (window.confirm('حذف هذا المشروب؟')) {
-                              await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'menu', prod.id));
-                            }
-                          }}
-                          className="text-slate-500 hover:text-rose-400 p-1"
-                        >
+                        <button onClick={async () => { if (window.confirm('حذف؟')) await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'menu', prod.id)); }} className="text-slate-500 hover:text-rose-400 p-1">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-
-                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 mb-4 space-y-1.5">
-                        <p className="text-xs font-semibold text-slate-400 mb-1">المكونات الخام للوحدة الواحدة:</p>
-                        {(prod.recipe || []).map((r, idx) => {
-                          const ing = inventory.find(i => i.id === r.ingredientId);
-                          return (
-                            <div key={idx} className="flex justify-between text-xs text-slate-300">
-                              <span>• {ing ? ing.name : 'مكون محذوف'}</span>
-                              <span className="text-slate-400">{r.quantity} {ing?.unit}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
                     </div>
-
                     <div className="border-t border-slate-800 pt-3 grid grid-cols-3 gap-2 text-center">
-                      <div className="bg-slate-950 p-2 rounded-lg">
-                        <p className="text-[11px] text-slate-400">التكلفة</p>
-                        <p className="font-bold text-rose-400 text-sm">{cost.toFixed(2)} ج.م</p>
-                      </div>
-                      <div className="bg-slate-950 p-2 rounded-lg">
-                        <p className="text-[11px] text-slate-400">سعر البيع</p>
-                        <p className="font-bold text-white text-sm">{sell} ج.م</p>
-                      </div>
-                      <div className="bg-slate-950 p-2 rounded-lg">
-                        <p className="text-[11px] text-slate-400">الربح ({margin}%)</p>
-                        <p className="font-bold text-emerald-400 text-sm">{profit.toFixed(2)} ج.م</p>
-                      </div>
+                      <div className="bg-slate-950 p-2 rounded-lg"><p className="text-[11px] text-slate-400">التكلفة</p><p className="font-bold text-rose-400 text-sm">{cost.toFixed(2)}</p></div>
+                      <div className="bg-slate-950 p-2 rounded-lg"><p className="text-[11px] text-slate-400">البيع</p><p className="font-bold text-white text-sm">{sell}</p></div>
+                      <div className="bg-slate-950 p-2 rounded-lg"><p className="text-[11px] text-slate-400">الربح</p><p className="font-bold text-emerald-400 text-sm">{profit.toFixed(2)}</p></div>
                     </div>
                   </div>
                 );
@@ -1052,6 +1545,7 @@ export default function App() {
           </div>
         )}
 
+        {/* === INVENTORY === */}
         {activeTab === 'inventory' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1059,169 +1553,26 @@ export default function App() {
                 <h1 className="text-2xl font-bold text-white">المخزون والمواد الخام</h1>
                 <p className="text-slate-400 text-sm">إدارة الكميات المتاحة، أسعار التكلفة، وتوريد المشتريات الجديدة</p>
               </div>
-              <button
-                onClick={() => setShowIngModal(true)}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2 transition"
-              >
+              <button onClick={() => setShowIngModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
                 <Plus className="w-5 h-5" /> إضافة مادة خام جديدة
               </button>
             </div>
-
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-sm">
                   <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
-                    <tr>
-                      <th className="p-4">المادة الخام</th>
-                      <th className="p-4">الرصيد المتاح</th>
-                      <th className="p-4">حد التنبيه</th>
-                      <th className="p-4">تكلفة الوحدة</th>
-                      <th className="p-4">إجمالي قيمة المخزون</th>
-                      <th className="p-4">إجراءات</th>
-                    </tr>
+                    <tr><th className="p-4">المادة الخام</th><th className="p-4">الرصيد</th><th className="p-4">الحد الأدنى</th><th className="p-4">تكلفة الوحدة</th><th className="p-4">إجراءات</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {inventory.map(item => {
-                      const stockNum = Number(item.stock) || 0;
-                      const minNum = Number(item.minStock) || 0;
-                      const costNum = Number(item.costPerUnit) || 0;
-                      const isLow = stockNum <= minNum;
-                      return (
-                        <tr key={item.id} className="hover:bg-slate-800/40">
-                          <td className="p-4 font-bold text-white">{item.name}</td>
-                          <td className="p-4">
-                            <span className={`px-2.5 py-1 rounded-lg font-bold ${isLow ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
-                              {stockNum.toFixed(1)} {item.unit}
-                            </span>
-                          </td>
-                          <td className="p-4 text-slate-400">{minNum} {item.unit}</td>
-                          <td className="p-4 text-slate-300">{costNum} ج.م / {item.unit}</td>
-                          <td className="p-4 font-bold text-indigo-400">{(stockNum * costNum).toFixed(2)} ج.م</td>
-                          <td className="p-4 flex items-center gap-2">
-                            <button
-                              onClick={() => setRestockModal(item)}
-                              className="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white px-3 py-1.5 rounded-lg text-xs font-medium transition"
-                            >
-                              + شراء / توريد
-                            </button>
-                            <button
-                              onClick={async () => {
-                                if (window.confirm('حذف المادة الخام؟')) {
-                                  await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'inventory', item.id));
-                                }
-                              }}
-                              className="text-slate-500 hover:text-rose-400 p-1.5"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'users' && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-bold text-white">إدارة المستخدمين والصلاحيات</h1>
-                <p className="text-slate-400 text-sm">إضافة موظفين وتحديد الشاشات المسموح لكل مستخدم بالوصول إليها</p>
-              </div>
-              <button
-                onClick={() => setShowUserModal(true)}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2 transition"
-              >
-                <Plus className="w-5 h-5" /> إضافة مستخدم جديد
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {users.map(u => (
-                <div key={u.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h3 className="font-bold text-lg text-white">{u.name}</h3>
-                      <span className="text-xs text-indigo-400">{u.role === 'admin' ? 'مدير نظام' : 'موظف / كاشير'}</span>
-                    </div>
-                    {u.id !== 'admin-1' && (
-                      <button
-                        onClick={async () => {
-                          if (window.confirm('حذف هذا المستخدم؟')) {
-                            await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', u.id));
-                          }
-                        }}
-                        className="text-slate-500 hover:text-rose-400 p-1"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs flex justify-between">
-                    <span className="text-slate-400">رمز الدخول السريع (PIN):</span>
-                    <span className="font-mono font-bold text-amber-400">{u.pin}</span>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-slate-400 mb-2">الصلاحيات الممنوحة:</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(u.permissions || []).map(p => (
-                        <span key={p} className="text-[11px] bg-slate-800 text-slate-300 px-2.5 py-1 rounded-md">
-                          {p}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'reports' && (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-bold text-white">سجل الفواتير والتقارير المالية</h1>
-              <p className="text-slate-400 text-sm">جميع فواتير الجلسات والكاشير المباشر مع صافي الربح لكل عملية</p>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-right text-sm">
-                  <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
-                    <tr>
-                      <th className="p-4">التاريخ والوقت</th>
-                      <th className="p-4">المصدر / الروم</th>
-                      <th className="p-4">حساب اللعب</th>
-                      <th className="p-4">المشروبات</th>
-                      <th className="p-4">الإجمالي</th>
-                      <th className="p-4">صافي الربح</th>
-                      <th className="p-4">الموظف</th>
-                      <th className="p-4">عرض</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {sales.map(sale => (
-                      <tr key={sale.id} className="hover:bg-slate-800/40">
-                        <td className="p-4 text-slate-300">{new Date(sale.timestamp).toLocaleString('ar-EG')}</td>
-                        <td className="p-4 font-bold text-white">{sale.roomName}</td>
-                        <td className="p-4 text-slate-300">{Number(sale.playingTotal || 0).toFixed(2)} ج.م</td>
-                        <td className="p-4 text-slate-300">{Number(sale.ordersTotal || 0).toFixed(2)} ج.م</td>
-                        <td className="p-4 font-bold text-emerald-400">{Number(sale.grandTotal || 0).toFixed(2)} ج.م</td>
-                        <td className="p-4 font-bold text-indigo-400">{Number(sale.netProfit || 0).toFixed(2)} ج.م</td>
-                        <td className="p-4 text-slate-400">{sale.cashier}</td>
-                        <td className="p-4">
-                          <button
-                            onClick={() => setInvoiceModal(sale)}
-                            className="text-indigo-400 hover:underline text-xs"
-                          >
-                            الفاتورة
-                          </button>
+                    {inventory.map(item => (
+                      <tr key={item.id} className="hover:bg-slate-800/40">
+                        <td className="p-4 font-bold text-white">{item.name}</td>
+                        <td className="p-4 font-bold text-emerald-400">{Number(item.stock).toFixed(1)} {item.unit}</td>
+                        <td className="p-4 text-slate-400">{item.minStock} {item.unit}</td>
+                        <td className="p-4 text-slate-300">{item.costPerUnit} ج.م</td>
+                        <td className="p-4 flex gap-2">
+                          <button onClick={() => setRestockModal(item)} className="bg-emerald-600/20 text-emerald-400 px-3 py-1 rounded-lg text-xs">+ توريد</button>
+                          <button onClick={async () => { if (window.confirm('حذف؟')) await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'inventory', item.id)); }} className="text-rose-400 p-1"><Trash2 className="w-4 h-4" /></button>
                         </td>
                       </tr>
                     ))}
@@ -1231,8 +1582,127 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* === USERS === */}
+        {activeTab === 'users' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-white">إدارة المستخدمين والصلاحيات</h1>
+                <p className="text-slate-400 text-sm">إضافة موظفين وتحديد الشاشات المسموح لكل مستخدم بالوصول إليها</p>
+              </div>
+              <button onClick={() => setShowUserModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
+                <Plus className="w-5 h-5" /> إضافة مستخدم جديد
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {users.map(u => (
+                <div key={u.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="font-bold text-lg text-white">{u.name}</h3>
+                      <span className="text-xs text-indigo-400">{u.role === 'admin' ? 'مدير نظام' : 'موظف / كاشير'}</span>
+                    </div>
+                    {u.id !== 'admin-1' && (
+                      <button onClick={async () => { if (window.confirm('حذف؟')) await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', u.id)); }} className="text-slate-500 hover:text-rose-400 p-1"><Trash2 className="w-4 h-4" /></button>
+                    )}
+                  </div>
+                  <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs flex justify-between">
+                    <span className="text-slate-400">كلمة المرور:</span>
+                    <span className="font-mono font-bold text-amber-400">{u.pin}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* === REPORTS (Comprehensive Daily Report) === */}
+        {activeTab === 'reports' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold text-white">التقرير اليومي الشامل وسجل الفواتير</h1>
+              <p className="text-slate-400 text-sm">ملخص اليوم بالكامل مع صافي المبلغ المفروض تواجده في الخزنة</p>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">الإيراد اليومي</p><p className="text-lg font-bold text-white mt-1">{todayStats.grossRevenue.toFixed(2)} ج.م</p></div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">من التايمات</p><p className="text-lg font-bold text-amber-400 mt-1">{todayStats.playingRevenue.toFixed(2)} ج.م</p></div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">من المشاريب والخدمات</p><p className="text-lg font-bold text-sky-400 mt-1">{todayStats.ordersRevenue.toFixed(2)} ج.م</p></div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">الخصومات</p><p className="text-lg font-bold text-purple-400 mt-1">{todayStats.totalDiscounts.toFixed(2)} ج.م</p></div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">المصروفات</p><p className="text-lg font-bold text-rose-400 mt-1">{todayStats.totalExpenses.toFixed(2)} ج.م</p></div>
+              <div className="bg-emerald-950/50 border border-emerald-500/40 p-4 rounded-2xl"><p className="text-xs text-emerald-300 font-bold">المبلغ النهائي بالخزنة</p><p className="text-lg font-bold text-emerald-400 mt-1">{todayStats.netInCashbox.toFixed(2)} ج.م</p></div>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-sm">
+                  <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th className="p-4">التاريخ</th>
+                      <th className="p-4">المصدر / الروم</th>
+                      <th className="p-4">العميل</th>
+                      <th className="p-4">التايم</th>
+                      <th className="p-4">المشاريب/الخدمات</th>
+                      <th className="p-4">الخصم</th>
+                      <th className="p-4">الإجمالي</th>
+                      <th className="p-4">الدفع</th>
+                      <th className="p-4">عرض</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {sales.map(sale => (
+                      <tr key={sale.id} className="hover:bg-slate-800/40">
+                        <td className="p-4 text-slate-300 text-xs">{new Date(sale.timestamp).toLocaleString('ar-EG')}</td>
+                        <td className="p-4 font-bold text-white">{sale.roomName}</td>
+                        <td className="p-4 text-slate-300 text-xs">{sale.customerName || '-'}{sale.customerPhone ? ` (${sale.customerPhone})` : ''}</td>
+                        <td className="p-4 text-slate-300">{Number(sale.playingTotal || 0).toFixed(2)}</td>
+                        <td className="p-4 text-slate-300">{Number(sale.ordersTotal || 0).toFixed(2)}</td>
+                        <td className="p-4 text-purple-400">{Number(sale.discountAmount || 0).toFixed(2)}</td>
+                        <td className="p-4 font-bold text-emerald-400">{Number(sale.grandTotal || 0).toFixed(2)} ج.م</td>
+                        <td className="p-4 text-xs text-slate-300">{sale.paymentMethodName || 'كاش'}</td>
+                        <td className="p-4"><button onClick={() => setInvoiceModal(sale)} className="text-indigo-400 hover:underline text-xs">الفاتورة</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* === SETTINGS (Shop Name & Logo) === */}
+        {activeTab === 'settings' && (
+          <div className="max-w-xl space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold text-white">إعدادات المحل واللوجو</h1>
+              <p className="text-slate-400 text-sm">اسم المحل واللوجو سيظهران تلقائياً في القائمة الجانبية وعلى الفاتورة المطبوعة</p>
+            </div>
+            <form onSubmit={handleSaveSettings} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+              <div>
+                <label className="block text-sm text-slate-300 mb-2">اسم المحل</label>
+                <input required value={shopNameInput} onChange={e => setShopNameInput(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white" />
+              </div>
+              <div>
+                <label className="block text-sm text-slate-300 mb-2">لوجو المحل (ارفع صورة أو ضع رابط صورة)</label>
+                <input type="file" accept="image/*" onChange={handleLogoUpload} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-300 mb-2" />
+                <input value={logoUrlInput} onChange={e => setLogoUrlInput(e.target.value)} placeholder="أو الصق رابط صورة مباشر (https://...)" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white" />
+              </div>
+              {logoUrlInput && (
+                <div className="flex items-center gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800">
+                  <img src={logoUrlInput} alt="Preview" className="w-16 h-16 object-contain rounded-lg bg-white p-1" />
+                  <span className="text-xs text-slate-400">معاينة اللوجو الحالي</span>
+                </div>
+              )}
+              <button type="submit" className="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-bold w-full">
+                حفظ الإعدادات
+              </button>
+            </form>
+          </div>
+        )}
       </main>
 
+      {/* === MODALS === */}
       {showRoomModal && (
         <RoomFormModal
           room={editingRoom}
@@ -1242,10 +1712,7 @@ export default function App() {
               await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', editingRoom.id), data);
             } else {
               await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'rooms'), {
-                ...data,
-                status: 'available',
-                activeSession: null,
-                reservations: []
+                ...data, status: 'available', activeSession: null, reservations: []
               });
             }
             setShowRoomModal(false);
@@ -1254,29 +1721,26 @@ export default function App() {
       )}
 
       {showOrderModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-lg">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="font-bold text-lg text-white">إضافة مشروبات إلى {showOrderModal.name}</h3>
-              <button onClick={() => setShowOrderModal(null)} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 max-h-80 overflow-y-auto">
-              {menu.map(prod => (
-                <button
-                  key={prod.id}
-                  onClick={async () => {
-                    await addOrderToRoom(showOrderModal, prod);
-                    setShowOrderModal(null);
-                  }}
-                  className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 p-3 rounded-xl text-right transition"
-                >
-                  <p className="font-bold text-white text-sm">{prod.name}</p>
-                  <p className="text-emerald-400 font-bold text-xs mt-1">{prod.sellPrice} ج.م</p>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <RoomOrderModal
+          room={showOrderModal}
+          menu={menu}
+          services={services}
+          onClose={() => setShowOrderModal(null)}
+          onAdd={async (item, qty, isService) => {
+            await addOrderToRoom(showOrderModal, item, qty, isService);
+            setShowOrderModal(null);
+          }}
+        />
+      )}
+
+      {checkoutRoomModal && (
+        <RoomCheckoutModal
+          room={checkoutRoomModal}
+          playingCost={calculateSessionCost(checkoutRoomModal.activeSession)}
+          paymentMethods={paymentMethods}
+          onClose={() => setCheckoutRoomModal(null)}
+          onConfirm={confirmRoomCheckout}
+        />
       )}
 
       {showReserveModal && (
@@ -1310,11 +1774,7 @@ export default function App() {
             const totalNewVal = addedQty * newUnitCost;
             const totalQty = (Number(restockModal.stock) || 0) + Number(addedQty);
             const avgCost = totalQty > 0 ? Math.round(((totalOldVal + totalNewVal) / totalQty) * 1000) / 1000 : newUnitCost;
-
-            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'inventory', restockModal.id), {
-              stock: totalQty,
-              costPerUnit: avgCost
-            });
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'inventory', restockModal.id), { stock: totalQty, costPerUnit: avgCost });
             setRestockModal(null);
           }}
         />
@@ -1327,6 +1787,53 @@ export default function App() {
           onSave={async (prodData) => {
             await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'menu'), prodData);
             setShowProductModal(false);
+          }}
+        />
+      )}
+
+      {showServiceModal && (
+        <ServiceModal
+          onClose={() => setShowServiceModal(false)}
+          onSave={async (srvData) => {
+            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'services'), srvData);
+            setShowServiceModal(false);
+          }}
+        />
+      )}
+
+      {showTreasuryModal && (
+        <TreasuryModal
+          onClose={() => setShowTreasuryModal(false)}
+          onSave={async (data) => {
+            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'treasuries'), data);
+            setShowTreasuryModal(false);
+          }}
+        />
+      )}
+
+      {showPaymentModal && (
+        <PaymentMethodModal
+          treasuries={treasuries}
+          onClose={() => setShowPaymentModal(false)}
+          onSave={async (data) => {
+            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'paymentMethods'), data);
+            setShowPaymentModal(false);
+          }}
+        />
+      )}
+
+      {showExpenseModal && (
+        <ExpenseModal
+          treasuries={treasuries}
+          onClose={() => setShowExpenseModal(false)}
+          onSave={async (data) => {
+            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'expenses'), {
+              ...data, byUser: currentUser.name, timestamp: Date.now()
+            });
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'treasuries', data.treasuryId), {
+              balance: increment(-Number(data.amount))
+            });
+            setShowExpenseModal(false);
           }}
         />
       )}
@@ -1345,9 +1852,18 @@ export default function App() {
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
           <div className="bg-white text-slate-900 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <div className="text-center border-b border-dashed border-slate-300 pb-4 mb-4">
-              <h3 className="font-bold text-xl">PlayStation Cafe</h3>
+              {settings.logoUrl && (
+                <img src={settings.logoUrl} alt="Shop Logo" className="w-16 h-16 object-contain mx-auto mb-2" />
+              )}
+              <h3 className="font-bold text-xl">{settings.shopName}</h3>
               <p className="text-xs text-slate-500 mt-1">{new Date(invoiceModal.timestamp).toLocaleString('ar-EG')}</p>
               <p className="text-xs font-semibold text-slate-700 mt-1">{invoiceModal.roomName}</p>
+              {(invoiceModal.customerName || invoiceModal.customerPhone) && (
+                <p className="text-xs text-slate-600 mt-1">
+                  العميل: {invoiceModal.customerName || '-'} {invoiceModal.customerPhone ? `| ${invoiceModal.customerPhone}` : ''}
+                </p>
+              )}
+              <p className="text-[11px] text-slate-500 mt-0.5">طريقة الدفع: {invoiceModal.paymentMethodName || 'كاش'}</p>
             </div>
 
             <div className="space-y-2 text-sm border-b border-dashed border-slate-300 pb-4 mb-4">
@@ -1363,6 +1879,12 @@ export default function App() {
                   <span className="font-bold">{((Number(o.sellPrice) || 0) * (Number(o.qty) || 0)).toFixed(2)} ج.م</span>
                 </div>
               ))}
+              {Number(invoiceModal.discountAmount || 0) > 0 && (
+                <div className="flex justify-between text-purple-700">
+                  <span>الخصم</span>
+                  <span className="font-bold">- {Number(invoiceModal.discountAmount).toFixed(2)} ج.م</span>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between text-lg font-bold mb-6">
@@ -1371,16 +1893,10 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => window.print()}
-                className="bg-slate-900 text-white py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5"
-              >
+              <button onClick={() => window.print()} className="bg-slate-900 text-white py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5">
                 <Printer className="w-4 h-4" /> طباعة
               </button>
-              <button
-                onClick={() => setInvoiceModal(null)}
-                className="bg-slate-200 text-slate-800 py-2.5 rounded-xl text-sm font-bold"
-              >
+              <button onClick={() => setInvoiceModal(null)} className="bg-slate-200 text-slate-800 py-2.5 rounded-xl text-sm font-bold">
                 إغلاق
               </button>
             </div>
@@ -1391,24 +1907,29 @@ export default function App() {
   );
 }
 
+// === SUB-COMPONENTS ===
 function RoomFormModal({ room, onClose, onSave }) {
   const [name, setName] = useState(room?.name || '');
+  const [consoleType, setConsoleType] = useState(room?.consoleType || 'PS5');
   const [singlePrice, setSinglePrice] = useState(room?.singlePrice || 40);
   const [multiPrice, setMultiPrice] = useState(room?.multiPrice || 60);
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave({ name, singlePrice: Number(singlePrice), multiPrice: Number(multiPrice) });
-        }}
-        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
-      >
-        <h3 className="font-bold text-lg text-white">{room ? 'تعديل بيانات الروم' : 'إضافة روم بلاي ستيشن جديدة'}</h3>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">اسم الروم / الجهاز</label>
-          <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: Room 4 - VIP" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, consoleType, singlePrice: Number(singlePrice), multiPrice: Number(multiPrice) }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">{room ? 'تعديل بيانات الروم' : 'إضافة روم جديدة'}</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">اسم الروم</label>
+            <input required value={name} onChange={e => setName(e.target.value)} placeholder="Room 4" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">نوع الجهاز</label>
+            <select value={consoleType} onChange={e => setConsoleType(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="PS5">PS5</option>
+              <option value="PS4">PS4</option>
+            </select>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -1429,31 +1950,115 @@ function RoomFormModal({ room, onClose, onSave }) {
   );
 }
 
-function ReserveRoomModal({ room, onClose, onSave }) {
-  const [customerName, setCustomerName] = useState('');
-  const [time, setTime] = useState('');
-
+function RoomOrderModal({ room, menu, services, onClose, onAdd }) {
+  const [qty, setQty] = useState(1);
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-lg space-y-4">
+        <div className="flex justify-between items-center">
+          <h3 className="font-bold text-lg text-white">إضافة طلب أو خدمة إلى {room.name}</h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="flex items-center gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800">
+          <span className="text-xs text-slate-300 font-bold">الكمية / العدد:</span>
+          <input type="number" min="1" value={qty} onChange={e => setQty(Math.max(1, Number(e.target.value) || 1))} className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-center text-white font-bold" />
+        </div>
+        <div className="space-y-3 max-h-80 overflow-y-auto">
+          <p className="text-xs font-bold text-indigo-400">المشروبات</p>
+          <div className="grid grid-cols-2 gap-2">
+            {menu.map(prod => (
+              <button key={prod.id} onClick={() => onAdd(prod, qty, false)} className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 p-3 rounded-xl text-right">
+                <p className="font-bold text-white text-sm">{prod.name}</p>
+                <p className="text-emerald-400 font-bold text-xs mt-1">{prod.sellPrice} ج.م</p>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs font-bold text-amber-400 pt-2">الخدمات الإضافية</p>
+          <div className="grid grid-cols-2 gap-2">
+            {services.map(srv => (
+              <button key={srv.id} onClick={() => onAdd(srv, qty, true)} className="bg-slate-950 hover:bg-amber-600/20 border border-slate-800 hover:border-amber-500 p-3 rounded-xl text-right">
+                <p className="font-bold text-white text-sm">{srv.name}</p>
+                <p className="text-amber-400 font-bold text-xs mt-1">{srv.price} ج.م</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RoomCheckoutModal({ room, playingCost, paymentMethods, onClose, onConfirm }) {
+  const orders = room.activeSession?.orders || [];
+  const ordersTotal = orders.reduce((s, o) => s + ((Number(o.sellPrice) || 0) * (Number(o.qty) || 0)), 0);
+  const subtotal = playingCost + ordersTotal;
+  const [discountType, setDiscountType] = useState('amount');
+  const [discountValue, setDiscountValue] = useState(0);
+  const [paymentMethodId, setPaymentMethodId] = useState(paymentMethods[0]?.id || 'pm-cash');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+
+  const discountAmount = discountType === 'percent'
+    ? Math.min(subtotal, (subtotal * (Number(discountValue) || 0)) / 100)
+    : Math.min(subtotal, Number(discountValue) || 0);
+  const finalTotal = Math.max(0, subtotal - discountAmount);
+
+  return (
+    <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ customerName, time });
+          onConfirm({ room, paymentMethodId, discountType, discountValue, customerName, customerPhone });
         }}
         className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
       >
-        <h3 className="font-bold text-lg text-white">حجز مسبق لـ {room.name}</h3>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">اسم العميل / رقم الهاتف</label>
-          <input required value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <h3 className="font-bold text-lg text-white">إنهاء وحساب {room.name}</h3>
+        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-sm space-y-1">
+          <div className="flex justify-between text-slate-400"><span>حساب اللعب:</span><span className="text-white">{playingCost.toFixed(2)} ج.م</span></div>
+          <div className="flex justify-between text-slate-400"><span>المشاريب والخدمات:</span><span className="text-white">{ordersTotal.toFixed(2)} ج.م</span></div>
+          <div className="flex justify-between text-slate-300 font-bold border-t border-slate-800 pt-1"><span>المجموع:</span><span>{subtotal.toFixed(2)} ج.م</span></div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="اسم العميل (اختياري)" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="رقم الهاتف (اختياري)" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        </div>
+        <div className="flex gap-2">
+          <select value={discountType} onChange={e => setDiscountType(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="amount">خصم (ج.م)</option>
+            <option value="percent">خصم (%)</option>
+          </select>
+          <input type="number" min="0" value={discountValue} onChange={e => setDiscountValue(e.target.value)} placeholder="قيمة الخصم" className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
         </div>
         <div>
-          <label className="block text-xs text-slate-400 mb-1">موعد الحجز</label>
-          <input required type="time" value={time} onChange={e => setTime(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <label className="block text-xs text-slate-400 mb-1">طريقة الدفع</label>
+          <select value={paymentMethodId} onChange={e => setPaymentMethodId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+            {paymentMethods.map(pm => <option key={pm.id} value={pm.id}>{pm.name}</option>)}
+          </select>
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-between items-center text-lg font-bold text-emerald-400 pt-2">
+          <span>الإجمالي النهائي:</span><span>{finalTotal.toFixed(2)} ج.م</span>
+        </div>
+        <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
-          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">تأكيد الحجز</button>
+          <button type="submit" className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold">تأكيد وإصدار الفاتورة</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ReserveRoomModal({ room, onClose, onSave }) {
+  const [customerName, setCustomerName] = useState('');
+  const [time, setTime] = useState('');
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ customerName, time }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">حجز مسبق لـ {room.name}</h3>
+        <input required value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="اسم العميل / الهاتف" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required type="time" value={time} onChange={e => setTime(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
         </div>
       </form>
     </div>
@@ -1466,50 +2071,24 @@ function IngredientModal({ onClose, onSave }) {
   const [stock, setStock] = useState(0);
   const [minStock, setMinStock] = useState(100);
   const [costPerUnit, setCostPerUnit] = useState(0);
-
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave({ name, unit, stock: Number(stock), minStock: Number(minStock), costPerUnit: Number(costPerUnit) });
-        }}
-        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
-      >
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, unit, stock: Number(stock), minStock: Number(minStock), costPerUnit: Number(costPerUnit) }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
         <h3 className="font-bold text-lg text-white">إضافة مادة خام جديدة</h3>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">اسم المادة الخام</label>
-          <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: بن تركي، حليب، سكر..." className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required value={name} onChange={e => setName(e.target.value)} placeholder="اسم المادة" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <div className="grid grid-cols-2 gap-3">
+          <select value={unit} onChange={e => setUnit(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            <option value="جرام">جرام</option><option value="مل">مل</option><option value="قطعة">قطعة</option><option value="زجاجة">زجاجة</option>
+          </select>
+          <input required type="number" step="0.001" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="التكلفة" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">وحدة القياس</label>
-            <select value={unit} onChange={e => setUnit(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
-              <option value="جرام">جرام</option>
-              <option value="مل">مل</option>
-              <option value="قطعة">قطعة / علبة</option>
-              <option value="زجاجة">زجاجة</option>
-              <option value="كيس">كيس / باكيت</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">سعر التكلفة للوحدة (ج.م)</label>
-            <input required type="number" step="0.001" min="0" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          </div>
+          <input required type="number" value={stock} onChange={e => setStock(e.target.value)} placeholder="الرصيد" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input required type="number" value={minStock} onChange={e => setMinStock(e.target.value)} placeholder="حد التنبيه" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">الرصيد الافتتاحي</label>
-            <input required type="number" min="0" value={stock} onChange={e => setStock(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">حد التنبيه للنواقص</label>
-            <input required type="number" min="0" value={minStock} onChange={e => setMinStock(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
-          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ المادة</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
         </div>
       </form>
     </div>
@@ -1519,28 +2098,15 @@ function IngredientModal({ onClose, onSave }) {
 function RestockModal({ item, onClose, onSave }) {
   const [addedQty, setAddedQty] = useState(0);
   const [newUnitCost, setNewUnitCost] = useState(item.costPerUnit);
-
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave(Number(addedQty), Number(newUnitCost));
-        }}
-        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
-      >
-        <h3 className="font-bold text-lg text-white">توريد كمية جديدة: {item.name}</h3>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">الكمية المشتراة ({item.unit})</label>
-          <input required type="number" min="1" value={addedQty} onChange={e => setAddedQty(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        </div>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">سعر تكلفة الوحدة الجديدة (ج.م)</label>
-          <input required type="number" step="0.001" min="0" value={newUnitCost} onChange={e => setNewUnitCost(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+      <form onSubmit={(e) => { e.preventDefault(); onSave(Number(addedQty), Number(newUnitCost)); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">توريد: {item.name}</h3>
+        <input required type="number" value={addedQty} onChange={e => setAddedQty(e.target.value)} placeholder="الكمية" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required type="number" step="0.001" value={newUnitCost} onChange={e => setNewUnitCost(e.target.value)} placeholder="سعر الوحدة" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
-          <button type="submit" className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-medium">إضافة للمخزون</button>
+          <button type="submit" className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-medium">إضافة</button>
         </div>
       </form>
     </div>
@@ -1552,103 +2118,110 @@ function ProductRecipeModal({ inventory, onClose, onSave }) {
   const [category, setCategory] = useState('مشروبات ساخنة');
   const [sellPrice, setSellPrice] = useState(0);
   const [recipe, setRecipe] = useState([]);
-
-  const addIngredientRow = () => {
-    if (inventory.length === 0) return;
-    setRecipe([...recipe, { ingredientId: inventory[0].id, quantity: 1 }]);
-  };
-
-  const calculatedCost = recipe.reduce((sum, r) => {
-    const ing = inventory.find(i => i.id === r.ingredientId);
-    return sum + (ing ? (Number(ing.costPerUnit) || 0) * (Number(r.quantity) || 0) : 0);
-  }, 0);
-
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave({ name, category, sellPrice: Number(sellPrice), recipe });
-        }}
-        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-lg space-y-4 max-h-[90vh] overflow-y-auto"
-      >
-        <h3 className="font-bold text-lg text-white">إضافة مشروب جديد وتحديد مكوناته</h3>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">اسم المشروب</label>
-            <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: موكا مثلج" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, category, sellPrice: Number(sellPrice), recipe }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">إضافة مشروب جديد</h3>
+        <input required value={name} onChange={e => setName(e.target.value)} placeholder="اسم المشروب" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required value={category} onChange={e => setCategory(e.target.value)} placeholder="التصنيف" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required type="number" value={sellPrice} onChange={e => setSellPrice(e.target.value)} placeholder="سعر البيع" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <button type="button" onClick={() => inventory.length && setRecipe([...recipe, { ingredientId: inventory[0].id, quantity: 1 }])} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg">+ إضافة مكون خام</button>
+        {recipe.map((row, idx) => (
+          <div key={idx} className="flex gap-2">
+            <select value={row.ingredientId} onChange={e => { const u = [...recipe]; u[idx].ingredientId = e.target.value; setRecipe(u); }} className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white">
+              {inventory.map(ing => <option key={ing.id} value={ing.id}>{ing.name}</option>)}
+            </select>
+            <input type="number" step="0.1" value={row.quantity} onChange={e => { const u = [...recipe]; u[idx].quantity = Number(e.target.value); setRecipe(u); }} className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white" />
           </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">التصنيف</label>
-            <input required value={category} onChange={e => setCategory(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          </div>
-        </div>
-
-        <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-300">المواد الخام المستهلكة في المشروب:</span>
-            <button type="button" onClick={addIngredientRow} className="text-xs bg-indigo-600 text-white px-2.5 py-1 rounded-lg">
-              + إضافة مكون
-            </button>
-          </div>
-
-          {recipe.map((row, idx) => {
-            const selectedIng = inventory.find(i => i.id === row.ingredientId);
-            return (
-              <div key={idx} className="flex items-center gap-2">
-                <select
-                  value={row.ingredientId}
-                  onChange={e => {
-                    const updated = [...recipe];
-                    updated[idx].ingredientId = e.target.value;
-                    setRecipe(updated);
-                  }}
-                  className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
-                >
-                  {inventory.map(ing => (
-                    <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit})</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0.1"
-                  value={row.quantity}
-                  onChange={e => {
-                    const updated = [...recipe];
-                    updated[idx].quantity = Number(e.target.value);
-                    setRecipe(updated);
-                  }}
-                  className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white text-center"
-                />
-                <span className="text-xs text-slate-400 w-10">{selectedIng?.unit}</span>
-                <button
-                  type="button"
-                  onClick={() => setRecipe(recipe.filter((_, i) => i !== idx))}
-                  className="text-rose-400 p-1"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            );
-          })}
-          {recipe.length === 0 && <p className="text-xs text-slate-500">اضغط على "+ إضافة مكون" لربط المشروب بالمخزون.</p>}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 items-end">
-          <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl">
-            <span className="text-xs text-slate-400 block">التكلفة المحسوبة تلقائياً:</span>
-            <span className="text-lg font-bold text-rose-400">{calculatedCost.toFixed(2)} ج.م</span>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">سعر البيع للعميل (ج.م)</label>
-            <input required type="number" min="0" value={sellPrice} onChange={e => setSellPrice(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-bold" />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
+        ))}
+        <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
-          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ المشروب</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ServiceModal({ onClose, onSave }) {
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState(0);
+  const [description, setDescription] = useState('');
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, price: Number(price), description }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">إضافة خدمة جديدة</h3>
+        <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: تزيين عيد ميلاد" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="السعر (ج.م)" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input value={description} onChange={e => setDescription(e.target.value)} placeholder="وصف مختصر" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function TreasuryModal({ onClose, onSave }) {
+  const [name, setName] = useState('');
+  const [type, setType] = useState('treasury');
+  const [balance, setBalance] = useState(0);
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, type, balance: Number(balance) }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">إضافة خزنة أو بنك</h3>
+        <input required value={name} onChange={e => setName(e.target.value)} placeholder="اسم الخزنة / البنك" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <select value={type} onChange={e => setType(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          <option value="treasury">خزنة نقدية</option>
+          <option value="bank">بنك / محفظة إلكترونية</option>
+        </select>
+        <input type="number" value={balance} onChange={e => setBalance(e.target.value)} placeholder="الرصيد الافتتاحي" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function PaymentMethodModal({ treasuries, onClose, onSave }) {
+  const [name, setName] = useState('');
+  const [treasuryId, setTreasuryId] = useState(treasuries[0]?.id || '');
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, treasuryId }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">إضافة طريقة دفع</h3>
+        <input required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: فيزا بنك مصر" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <select value={treasuryId} onChange={e => setTreasuryId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          {treasuries.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ExpenseModal({ treasuries, onClose, onSave }) {
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState(0);
+  const [treasuryId, setTreasuryId] = useState(treasuries[0]?.id || '');
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ title, amount: Number(amount), treasuryId }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
+        <h3 className="font-bold text-lg text-white">تسجيل مصروف جديد</h3>
+        <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="بيان المصروف (كهرباء، صيانة...)" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input required type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="المبلغ (ج.م)" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <select value={treasuryId} onChange={e => setTreasuryId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          {treasuries.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
+          <button type="submit" className="bg-rose-600 text-white px-5 py-2 rounded-xl font-medium">حفظ وخصم</button>
         </div>
       </form>
     </div>
@@ -1658,71 +2231,73 @@ function ProductRecipeModal({ inventory, onClose, onSave }) {
 function UserModal({ onClose, onSave }) {
   const [name, setName] = useState('');
   const [role, setRole] = useState('cashier');
-  const [pin, setPin] = useState('');
-  const [permissions, setPermissions] = useState(['rooms', 'pos']);
-
+  const [pin, setPin] = useState('2020asZX');
+  const [permissions, setPermissions] = useState(['rooms', 'pos', 'services', 'shifts', 'expenses']);
   const allPerms = [
-    { id: 'dashboard', label: 'لوحة القيادة والأرباح' },
-    { id: 'rooms', label: 'الرومات والحجوزات' },
-    { id: 'pos', label: 'الكاشير السريع' },
-    { id: 'menu', label: 'المشروبات والوصفات' },
-    { id: 'inventory', label: 'المخزون والمواد الخام' },
-    { id: 'users', label: 'المستخدمون والصلاحيات' },
-    { id: 'reports', label: 'التقارير والفواتير' },
+    { id: 'dashboard', label: 'لوحة القيادة' },
+    { id: 'rooms', label: 'الرومات' },
+    { id: 'pos', label: 'الكاشير' },
+    { id: 'services', label: 'الخدمات' },
+    { id: 'menu', label: 'المشروبات' },
+    { id: 'inventory', label: 'المخزون' },
+    { id: 'treasuries', label: 'الخزائن والبنوك' },
+    { id: 'expenses', label: 'المصروفات' },
+    { id: 'shifts', label: 'الشيفتات' },
+    { id: 'reports', label: 'التقارير' },
+    { id: 'users', label: 'المستخدمين' },
+    { id: 'settings', label: 'الإعدادات' },
   ];
-
-  const togglePerm = (id) => {
-    setPermissions(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]);
-  };
+  const togglePerm = (id) => setPermissions(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]);
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave({ name, role, pin: String(pin).trim(), permissions });
-        }}
-        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4"
-      >
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, role, pin: String(pin).trim(), permissions }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
         <h3 className="font-bold text-lg text-white">إضافة مستخدم جديد</h3>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">اسم الموظف</label>
-          <input required value={name} onChange={e => setName(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        </div>
+        <input required value={name} onChange={e => setName(e.target.value)} placeholder="اسم الموظف" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">الدور الوظيفي</label>
-            <select value={role} onChange={e => setRole(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
-              <option value="cashier">كاشير / موظف</option>
-              <option value="admin">مدير</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">رمز الدخول (PIN)</label>
-            <input required maxLength={6} value={pin} onChange={e => setPin(e.target.value)} placeholder="4 أرقام" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
-          </div>
+          <select value={role} onChange={e => setRole(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            <option value="cashier">كاشير</option>
+            <option value="admin">مدير</option>
+          </select>
+          <input required value={pin} onChange={e => setPin(e.target.value)} placeholder="كلمة المرور" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
         </div>
-        <div>
-          <label className="block text-xs text-slate-400 mb-2">تحديد الصلاحيات:</label>
-          <div className="grid grid-cols-2 gap-2">
-            {allPerms.map(p => (
-              <label key={p.id} className="flex items-center gap-2 text-xs text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={permissions.includes(p.id)}
-                  onChange={() => togglePerm(p.id)}
-                  className="accent-indigo-600"
-                />
-                <span>{p.label}</span>
-              </label>
-            ))}
-          </div>
+        <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
+          {allPerms.map(p => (
+            <label key={p.id} className="flex items-center gap-2 text-xs text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input type="checkbox" checked={permissions.includes(p.id)} onChange={() => togglePerm(p.id)} className="accent-indigo-600" />
+              <span>{p.label}</span>
+            </label>
+          ))}
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
-          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ المستخدم</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
         </div>
       </form>
     </div>
   );
 }
+"""
+
+files = {
+    "package.json": package_json,
+    "vite.config.js": vite_config,
+    "index.html": index_html,
+    "src/index.css": index_css,
+    "src/main.jsx": main_jsx,
+    "src/App.jsx": app_jsx,
+}
+
+for path, content in files.items():
+    with open(os.path.join(project_dir, path), "w", encoding="utf-8") as f:
+        f.write(content)
+
+zip_filename = "ps-cafe-erp-ready.zip"
+with zipfile.ZipFile(zip_filename, "w", zipfile.ZIP_DEFLATED) as zipf:
+    for root, _, filenames in os.walk(project_dir):
+        for filename in filenames:
+            full_path = os.path.join(root, filename)
+            rel_path = os.path.relpath(full_path, ".")
+            zipf.write(full_path, rel_path)
+
+print("Updated v2 ZIP created successfully:", zip_filename)
