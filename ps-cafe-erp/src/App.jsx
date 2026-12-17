@@ -1,108 +1,36 @@
-import os
-import zipfile
-
-project_dir = "ps-cafe-erp"
-os.makedirs(os.path.join(project_dir, "src"), exist_ok=True)
-
-package_json = """{
-  "name": "ps-cafe-erp",
-  "private": true,
-  "version": "2.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "firebase": "^11.0.0",
-    "lucide-react": "^0.460.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "tailwindcss": "^4.0.0",
-    "vite": "^6.0.0"
-  }
-}
-"""
-
-vite_config = """import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
-
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-})
-"""
-
-index_html = """<!doctype html>
-<html lang="ar" dir="rtl">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PlayStation Cafe ERP</title>
-  </head>
-  <body class="bg-slate-950 text-slate-100">
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
-</html>
-"""
-
-index_css = """@import "tailwindcss";
-"""
-
-main_jsx = """import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
-import './index.css'
-
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-)
-"""
-
-app_jsx = """import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { initializeApp } from 'firebase/app';
-import { 
-  getAuth, 
-  signInAnonymously, 
-  onAuthStateChanged 
+import {
+  getAuth,
+  signInAnonymously,
+  onAuthStateChanged
 } from 'firebase/auth';
-import { 
-  getFirestore, 
-  collection, 
-  doc, 
-  setDoc, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
   onSnapshot,
   increment
 } from 'firebase/firestore';
-import { 
-  Gamepad2, 
-  Coffee, 
-  Package, 
-  Users, 
-  ShoppingCart, 
-  LayoutDashboard, 
-  Plus, 
+import {
+  Gamepad2,
+  Coffee,
+  Package,
+  Users,
+  ShoppingCart,
+  LayoutDashboard,
+  Plus,
   Minus,
-  Trash2, 
-  Play, 
-  Square, 
-  Clock, 
-  AlertTriangle, 
-  LogOut, 
-  TrendingUp, 
-  DollarSign, 
-  Receipt, 
+  Trash2,
+  Play,
+  Square,
+  Clock,
+  LogOut,
+  Receipt,
   Calendar,
   Edit3,
   Printer,
@@ -111,7 +39,6 @@ import {
   Wallet,
   Sparkles,
   Settings,
-  Percent,
   UserCheck,
   ArrowDownCircle,
   CreditCard
@@ -157,32 +84,32 @@ const DEFAULT_INVENTORY = [
 ];
 
 const DEFAULT_MENU = [
-  { 
-    id: 'prod-1', 
-    name: 'لاتيه ساخن', 
-    category: 'مشروبات ساخنة', 
-    sellPrice: 45, 
+  {
+    id: 'prod-1',
+    name: 'لاتيه ساخن',
+    category: 'مشروبات ساخنة',
+    sellPrice: 45,
     recipe: [
       { ingredientId: 'ing-1', quantity: 18 },
       { ingredientId: 'ing-2', quantity: 200 },
       { ingredientId: 'ing-3', quantity: 10 }
     ]
   },
-  { 
-    id: 'prod-2', 
-    name: 'اسبريسو سنجل', 
-    category: 'مشروبات ساخنة', 
-    sellPrice: 30, 
+  {
+    id: 'prod-2',
+    name: 'اسبريسو سنجل',
+    category: 'مشروبات ساخنة',
+    sellPrice: 30,
     recipe: [
       { ingredientId: 'ing-1', quantity: 14 },
       { ingredientId: 'ing-3', quantity: 5 }
     ]
   },
-  { 
-    id: 'prod-3', 
-    name: 'كانز بيبسي', 
-    category: 'مشروبات باردة', 
-    sellPrice: 20, 
+  {
+    id: 'prod-3',
+    name: 'كانز بيبسي',
+    category: 'مشروبات باردة',
+    sellPrice: 20,
     recipe: [
       { ingredientId: 'ing-4', quantity: 1 }
     ]
@@ -212,7 +139,6 @@ const DEFAULT_SETTINGS = {
 };
 
 export default function App() {
-  // === 1. ALL HOOKS FIRST (Fixes React Error #310) ===
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [pinInput, setPinInput] = useState('');
@@ -234,7 +160,6 @@ export default function App() {
   const [sales, setSales] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
 
-  // Modals
   const [showRoomModal, setShowRoomModal] = useState(false);
   const [editingRoom, setEditingRoom] = useState(null);
   const [showOrderModal, setShowOrderModal] = useState(null);
@@ -250,18 +175,15 @@ export default function App() {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
 
-  // POS State
   const [posCart, setPosCart] = useState([]);
-  const [posDiscountType, setPosDiscountType] = useState('amount'); // amount | percent
+  const [posDiscountType, setPosDiscountType] = useState('amount');
   const [posDiscountValue, setPosDiscountValue] = useState(0);
   const [posPaymentMethodId, setPosPaymentMethodId] = useState('pm-cash');
   const [posCustomerName, setPosCustomerName] = useState('');
   const [posCustomerPhone, setPosCustomerPhone] = useState('');
 
-  // Shift form state
   const [shiftOpeningCash, setShiftOpeningCash] = useState(0);
 
-  // Settings form state
   const [shopNameInput, setShopNameInput] = useState(DEFAULT_SETTINGS.shopName);
   const [logoUrlInput, setLogoUrlInput] = useState(DEFAULT_SETTINGS.logoUrl);
 
@@ -467,7 +389,6 @@ export default function App() {
     return (shifts || []).find(s => s.status === 'open') || null;
   }, [shifts]);
 
-  // === 2. HELPER FUNCTIONS ===
   const calculateProductCost = (recipe = []) => {
     if (!Array.isArray(recipe)) return 0;
     return recipe.reduce((total, item) => {
@@ -544,7 +465,6 @@ export default function App() {
     }
   };
 
-  // === 3. CONDITIONAL RETURNS (After all Hooks) ===
   if (isLoading) {
     return (
       <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center">
@@ -602,7 +522,6 @@ export default function App() {
     );
   }
 
-  // === 4. ACTIONS ===
   const startRoomSession = async (room, mode) => {
     try {
       const hourlyRate = mode === 'single' ? Number(room.singlePrice) : Number(room.multiPrice);
@@ -843,8 +762,8 @@ export default function App() {
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
-                    isActive 
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20' 
+                    isActive
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                       : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
                   }`}
                 >
@@ -886,7 +805,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === DASHBOARD === */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div>
@@ -961,7 +879,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === ROOMS === */}
         {activeTab === 'rooms' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1002,7 +919,7 @@ export default function App() {
                             </span>
                           </div>
                           <p className="text-xs text-slate-400 mt-1">
-                            سنجل: <span className="text-slate-200 font-semibold">{room.singlePrice} ج.م/س</span> • 
+                            سنجل: <span className="text-slate-200 font-semibold">{room.singlePrice} ج.م/س</span> •
                             مالتي: <span className="text-slate-200 font-semibold">{room.multiPrice} ج.م/س</span>
                           </p>
                         </div>
@@ -1123,7 +1040,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === POS === */}
         {activeTab === 'pos' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-5">
@@ -1282,7 +1198,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === SERVICES === */}
         {activeTab === 'services' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1320,7 +1235,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === TREASURIES & PAYMENT METHODS === */}
         {activeTab === 'treasuries' && (
           <div className="space-y-8">
             <div className="space-y-4">
@@ -1388,7 +1302,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === EXPENSES === */}
         {activeTab === 'expenses' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1436,7 +1349,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === SHIFTS === */}
         {activeTab === 'shifts' && (
           <div className="space-y-6">
             <div>
@@ -1503,7 +1415,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === MENU === */}
         {activeTab === 'menu' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1545,7 +1456,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === INVENTORY === */}
         {activeTab === 'inventory' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1583,7 +1493,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === USERS === */}
         {activeTab === 'users' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1617,7 +1526,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === REPORTS (Comprehensive Daily Report) === */}
         {activeTab === 'reports' && (
           <div className="space-y-6">
             <div>
@@ -1671,7 +1579,6 @@ export default function App() {
           </div>
         )}
 
-        {/* === SETTINGS (Shop Name & Logo) === */}
         {activeTab === 'settings' && (
           <div className="max-w-xl space-y-6">
             <div>
@@ -1702,7 +1609,6 @@ export default function App() {
         )}
       </main>
 
-      {/* === MODALS === */}
       {showRoomModal && (
         <RoomFormModal
           room={editingRoom}
@@ -1907,7 +1813,6 @@ export default function App() {
   );
 }
 
-// === SUB-COMPONENTS ===
 function RoomFormModal({ room, onClose, onSave }) {
   const [name, setName] = useState(room?.name || '');
   const [consoleType, setConsoleType] = useState(room?.consoleType || 'PS5');
@@ -2277,27 +2182,3 @@ function UserModal({ onClose, onSave }) {
     </div>
   );
 }
-"""
-
-files = {
-    "package.json": package_json,
-    "vite.config.js": vite_config,
-    "index.html": index_html,
-    "src/index.css": index_css,
-    "src/main.jsx": main_jsx,
-    "src/App.jsx": app_jsx,
-}
-
-for path, content in files.items():
-    with open(os.path.join(project_dir, path), "w", encoding="utf-8") as f:
-        f.write(content)
-
-zip_filename = "ps-cafe-erp-ready.zip"
-with zipfile.ZipFile(zip_filename, "w", zipfile.ZIP_DEFLATED) as zipf:
-    for root, _, filenames in os.walk(project_dir):
-        for filename in filenames:
-            full_path = os.path.join(root, filename)
-            rel_path = os.path.relpath(full_path, ".")
-            zipf.write(full_path, rel_path)
-
-print("Updated v2 ZIP created successfully:", zip_filename)
