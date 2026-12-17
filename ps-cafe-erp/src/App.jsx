@@ -41,7 +41,10 @@ import {
   Settings,
   UserCheck,
   ArrowDownCircle,
-  CreditCard
+  CreditCard,
+  BarChart3,
+  ImagePlus,
+  KeyRound
 } from 'lucide-react';
 
 const firebaseConfig = {
@@ -171,9 +174,14 @@ export default function App() {
   const [showProductModal, setShowProductModal] = useState(false);
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
   const [showTreasuryModal, setShowTreasuryModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+
+  // فلاتر التقارير المخصصة
+  const [reportTypeFilter, setReportTypeFilter] = useState('all'); // all | room_session | pos_direct
+  const [reportPeriodFilter, setReportPeriodFilter] = useState('today'); // today | 7d | 30d | all
 
   const [posCart, setPosCart] = useState([]);
   const [posDiscountType, setPosDiscountType] = useState('amount');
@@ -232,6 +240,11 @@ export default function App() {
             permissions: Array.isArray(d.data()?.permissions) ? d.data().permissions : ALL_PERMISSIONS
           }));
           setUsers(loaded.length ? loaded : DEFAULT_USERS);
+          setCurrentUser(prev => {
+            if (!prev) return null;
+            const updatedSelf = loaded.find(u => u.id === prev.id);
+            return updatedSelf ? { ...prev, ...updatedSelf } : prev;
+          });
         }
       } catch (e) { console.error(e); } finally { setIsLoading(false); }
     }, () => setIsLoading(false));
@@ -385,6 +398,78 @@ export default function App() {
     };
   }, [sales, expenses, rooms, inventory, treasuries]);
 
+  // حساب بيانات التقرير المخصص والرسم البياني
+  const customReportData = useMemo(() => {
+    const startOfDay = new Date().setHours(0, 0, 0, 0);
+    let minTimestamp = 0;
+
+    if (reportPeriodFilter === 'today') {
+      minTimestamp = startOfDay;
+    } else if (reportPeriodFilter === '7d') {
+      minTimestamp = Date.now() - (7 * 24 * 60 * 60 * 1000);
+    } else if (reportPeriodFilter === '30d') {
+      minTimestamp = Date.now() - (30 * 24 * 60 * 60 * 1000);
+    }
+
+    const filteredSales = (sales || []).filter(s => {
+      const ts = Number(s?.timestamp) || 0;
+      const matchesPeriod = ts >= minTimestamp;
+      const matchesType = reportTypeFilter === 'all' ? true : s?.type === reportTypeFilter;
+      return matchesPeriod && matchesType;
+    });
+
+    const filteredExpenses = (expenses || []).filter(e => {
+      const ts = Number(e?.timestamp) || 0;
+      return ts >= minTimestamp;
+    });
+
+    const playingTotal = filteredSales.reduce((sum, s) => sum + (Number(s?.playingTotal) || 0), 0);
+    const ordersTotal = filteredSales.reduce((sum, s) => sum + (Number(s?.ordersTotal) || 0), 0);
+    const discountsTotal = filteredSales.reduce((sum, s) => sum + (Number(s?.discountAmount) || 0), 0);
+    const grossRevenue = filteredSales.reduce((sum, s) => sum + (Number(s?.grandTotal) || 0), 0);
+    const expensesTotal = reportTypeFilter === 'all'
+      ? filteredExpenses.reduce((sum, e) => sum + (Number(e?.amount) || 0), 0)
+      : 0;
+    const netCash = grossRevenue - expensesTotal;
+
+    // تجميع حسب اليوم للرسم البياني
+    const dayMap = new Map();
+    filteredSales.forEach(s => {
+      const d = new Date(Number(s.timestamp) || Date.now());
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const label = `${d.getDate()}/${d.getMonth() + 1}`;
+      if (!dayMap.has(key)) {
+        dayMap.set(key, { key, label, revenue: 0, expenses: 0 });
+      }
+      dayMap.get(key).revenue += Number(s.grandTotal) || 0;
+    });
+
+    if (reportTypeFilter === 'all') {
+      filteredExpenses.forEach(e => {
+        const d = new Date(Number(e.timestamp) || Date.now());
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const label = `${d.getDate()}/${d.getMonth() + 1}`;
+        if (!dayMap.has(key)) {
+          dayMap.set(key, { key, label, revenue: 0, expenses: 0 });
+        }
+        dayMap.get(key).expenses += Number(e.amount) || 0;
+      });
+    }
+
+    const chartSeries = Array.from(dayMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+
+    return {
+      filteredSales,
+      playingTotal,
+      ordersTotal,
+      discountsTotal,
+      grossRevenue,
+      expensesTotal,
+      netCash,
+      chartSeries
+    };
+  }, [sales, expenses, reportTypeFilter, reportPeriodFilter]);
+
   const activeShift = useMemo(() => {
     return (shifts || []).find(s => s.status === 'open') || null;
   }, [shifts]);
@@ -495,7 +580,7 @@ export default function App() {
               <label className="block text-sm font-medium text-slate-300 mb-2">أدخل كلمة المرور</label>
               <input
                 type="password"
-                maxLength={24}
+                maxLength={32}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder="••••••••"
@@ -692,13 +777,21 @@ export default function App() {
     } catch (err) { setRuntimeError('تعذر إغلاق الشيفت.'); }
   };
 
+  const saveLogoOrSettings = async ({ shopName, logoUrl }) => {
+    const cleanShopName = (shopName ?? shopNameInput ?? settings.shopName ?? 'PlayStation Cafe ERP').trim() || 'PlayStation Cafe ERP';
+    const cleanLogoUrl = (logoUrl ?? logoUrlInput ?? '').trim();
+    await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'main'), {
+      shopName: cleanShopName,
+      logoUrl: cleanLogoUrl
+    });
+    setShopNameInput(cleanShopName);
+    setLogoUrlInput(cleanLogoUrl);
+  };
+
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     try {
-      await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'main'), {
-        shopName: shopNameInput.trim() || 'PlayStation Cafe ERP',
-        logoUrl: logoUrlInput.trim()
-      });
+      await saveLogoOrSettings({ shopName: shopNameInput, logoUrl: logoUrlInput });
       alert('تم حفظ إعدادات المحل واللوجو بنجاح');
     } catch (err) { setRuntimeError('تعذر حفظ الإعدادات.'); }
   };
@@ -724,7 +817,7 @@ export default function App() {
     { id: 'treasuries', label: 'الخزائن والبنوك', icon: Landmark },
     { id: 'expenses', label: 'المصروفات', icon: ArrowDownCircle },
     { id: 'shifts', label: 'شيفتات الكاشير', icon: UserCheck },
-    { id: 'reports', label: 'التقرير اليومي والفواتير', icon: Receipt },
+    { id: 'reports', label: 'التقارير والرسم البياني', icon: Receipt },
     { id: 'users', label: 'المستخدمون والصلاحيات', icon: Users },
     { id: 'settings', label: 'إعدادات المحل واللوجو', icon: Settings },
   ].filter(item => userPerms.includes(item.id));
@@ -1203,11 +1296,26 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-bold text-white">الخدمات الإضافية</h1>
-                <p className="text-slate-400 text-sm">مثل تزيين عيد ميلاد، تجهيز قاعة، أو أي خدمة أخرى</p>
+                <p className="text-slate-400 text-sm">إضافة خدمات مثل تزيين عيد ميلاد أو تجهيز قاعة، مع إمكانية إدارة لوجو المحل</p>
               </div>
-              <button onClick={() => setShowServiceModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
-                <Plus className="w-5 h-5" /> إضافة خدمة جديدة
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => {
+                    setShopNameInput(settings.shopName || DEFAULT_SETTINGS.shopName);
+                    setLogoUrlInput(settings.logoUrl || '');
+                    setActiveTab('settings');
+                  }}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 border border-slate-700"
+                >
+                  <ImagePlus className="w-4 h-4 text-amber-400" /> إضافة / تعديل اللوجو
+                </button>
+                <button
+                  onClick={() => setShowServiceModal(true)}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2"
+                >
+                  <Plus className="w-5 h-5" /> إضافة خدمة جديدة
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1497,10 +1605,13 @@ export default function App() {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-bold text-white">إدارة المستخدمين والصلاحيات</h1>
-                <p className="text-slate-400 text-sm">إضافة موظفين وتحديد الشاشات المسموح لكل مستخدم بالوصول إليها</p>
+                <h1 className="text-2xl font-bold text-white">إدارة المستخدمين وكلمات المرور</h1>
+                <p className="text-slate-400 text-sm">إضافة موظفين، تعديل كلمة المرور والصلاحيات، وتفعيل التغيير فوراً</p>
               </div>
-              <button onClick={() => setShowUserModal(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2">
+              <button
+                onClick={() => { setEditingUser(null); setShowUserModal(true); }}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium flex items-center gap-2"
+              >
                 <Plus className="w-5 h-5" /> إضافة مستخدم جديد
               </button>
             </div>
@@ -1512,14 +1623,31 @@ export default function App() {
                       <h3 className="font-bold text-lg text-white">{u.name}</h3>
                       <span className="text-xs text-indigo-400">{u.role === 'admin' ? 'مدير نظام' : 'موظف / كاشير'}</span>
                     </div>
-                    {u.id !== 'admin-1' && (
-                      <button onClick={async () => { if (window.confirm('حذف؟')) await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', u.id)); }} className="text-slate-500 hover:text-rose-400 p-1"><Trash2 className="w-4 h-4" /></button>
-                    )}
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => { setEditingUser(u); setShowUserModal(true); }}
+                        title="تعديل كلمة المرور والصلاحيات"
+                        className="text-slate-400 hover:text-indigo-400 p-1.5 rounded-lg"
+                      >
+                        <KeyRound className="w-4 h-4" />
+                      </button>
+                      {u.id !== 'admin-1' && (
+                        <button onClick={async () => { if (window.confirm('حذف؟')) await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', u.id)); }} className="text-slate-500 hover:text-rose-400 p-1.5 rounded-lg">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs flex justify-between">
-                    <span className="text-slate-400">كلمة المرور:</span>
+                  <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs flex justify-between items-center">
+                    <span className="text-slate-400">كلمة المرور الحالية:</span>
                     <span className="font-mono font-bold text-amber-400">{u.pin}</span>
                   </div>
+                  <button
+                    onClick={() => { setEditingUser(u); setShowUserModal(true); }}
+                    className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 rounded-xl text-xs font-medium transition"
+                  >
+                    تغيير كلمة المرور / الصلاحيات
+                  </button>
                 </div>
               ))}
             </div>
@@ -1528,20 +1656,96 @@ export default function App() {
 
         {activeTab === 'reports' && (
           <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-bold text-white">التقرير اليومي الشامل وسجل الفواتير</h1>
-              <p className="text-slate-400 text-sm">ملخص اليوم بالكامل مع صافي المبلغ المفروض تواجده في الخزنة</p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                  <BarChart3 className="w-6 h-6 text-indigo-400" /> التقارير والرسم البياني
+                </h1>
+                <p className="text-slate-400 text-sm">اختر نوع التقرير والفترة الزمنية لتحديث الأرقام والرسم البياني والجدول تلقائياً</p>
+              </div>
             </div>
 
+            {/* شريط اختيار نوع التقرير والفترة */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">اختر نوع التقرير</label>
+                <select
+                  value={reportTypeFilter}
+                  onChange={e => setReportTypeFilter(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                >
+                  <option value="all">تقرير شامل (رومات + كاشير + مصروفات)</option>
+                  <option value="room_session">تقرير جلسات الرومات فقط</option>
+                  <option value="pos_direct">تقرير الكاشير المباشر (تيك أواي) فقط</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">اختر الفترة الزمنية</label>
+                <select
+                  value={reportPeriodFilter}
+                  onChange={e => setReportPeriodFilter(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                >
+                  <option value="today">اليوم فقط</option>
+                  <option value="7d">آخر 7 أيام</option>
+                  <option value="30d">آخر 30 يوماً</option>
+                  <option value="all">كل الفترات المسجلة</option>
+                </select>
+              </div>
+            </div>
+
+            {/* بطاقات ملخص التقرير المختار */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">الإيراد اليومي</p><p className="text-lg font-bold text-white mt-1">{todayStats.grossRevenue.toFixed(2)} ج.م</p></div>
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">من التايمات</p><p className="text-lg font-bold text-amber-400 mt-1">{todayStats.playingRevenue.toFixed(2)} ج.م</p></div>
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">من المشاريب والخدمات</p><p className="text-lg font-bold text-sky-400 mt-1">{todayStats.ordersRevenue.toFixed(2)} ج.م</p></div>
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">الخصومات</p><p className="text-lg font-bold text-purple-400 mt-1">{todayStats.totalDiscounts.toFixed(2)} ج.م</p></div>
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><p className="text-xs text-slate-400">المصروفات</p><p className="text-lg font-bold text-rose-400 mt-1">{todayStats.totalExpenses.toFixed(2)} ج.م</p></div>
-              <div className="bg-emerald-950/50 border border-emerald-500/40 p-4 rounded-2xl"><p className="text-xs text-emerald-300 font-bold">المبلغ النهائي بالخزنة</p><p className="text-lg font-bold text-emerald-400 mt-1">{todayStats.netInCashbox.toFixed(2)} ج.م</p></div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400">إجمالي الإيراد</p>
+                <p className="text-lg font-bold text-white mt-1">{customReportData.grossRevenue.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400">إيراد التايمات</p>
+                <p className="text-lg font-bold text-amber-400 mt-1">{customReportData.playingTotal.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400">المشاريب والخدمات</p>
+                <p className="text-lg font-bold text-sky-400 mt-1">{customReportData.ordersTotal.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400">الخصومات</p>
+                <p className="text-lg font-bold text-purple-400 mt-1">{customReportData.discountsTotal.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <p className="text-xs text-slate-400">المصروفات</p>
+                <p className="text-lg font-bold text-rose-400 mt-1">{customReportData.expensesTotal.toFixed(2)} ج.م</p>
+              </div>
+              <div className="bg-emerald-950/50 border border-emerald-500/40 p-4 rounded-2xl">
+                <p className="text-xs text-emerald-300 font-bold">الصافي للفترة</p>
+                <p className="text-lg font-bold text-emerald-400 mt-1">{customReportData.netCash.toFixed(2)} ج.م</p>
+              </div>
             </div>
 
+            {/* الرسم البياني */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 className="text-lg font-bold text-white">الرسم البياني للإيرادات والمصروفات</h2>
+                <div className="flex items-center gap-4 text-xs">
+                  <span className="flex items-center gap-1.5 text-emerald-400">
+                    <span className="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> الإيرادات
+                  </span>
+                  {reportTypeFilter === 'all' && (
+                    <span className="flex items-center gap-1.5 text-rose-400">
+                      <span className="w-3 h-3 rounded-sm bg-rose-500 inline-block"></span> المصروفات
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {customReportData.chartSeries.length === 0 ? (
+                <p className="text-center text-slate-500 py-8 text-sm">لا توجد بيانات كافية لرسم المخطط لهذه الفلاتر.</p>
+              ) : (
+                <RevenueExpenseChart series={customReportData.chartSeries} showExpenses={reportTypeFilter === 'all'} />
+              )}
+            </div>
+
+            {/* جدول الفواتير المطابق للتقرير المختار */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-sm">
@@ -1559,7 +1763,7 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {sales.map(sale => (
+                    {customReportData.filteredSales.map(sale => (
                       <tr key={sale.id} className="hover:bg-slate-800/40">
                         <td className="p-4 text-slate-300 text-xs">{new Date(sale.timestamp).toLocaleString('ar-EG')}</td>
                         <td className="p-4 font-bold text-white">{sale.roomName}</td>
@@ -1572,6 +1776,9 @@ export default function App() {
                         <td className="p-4"><button onClick={() => setInvoiceModal(sale)} className="text-indigo-400 hover:underline text-xs">الفاتورة</button></td>
                       </tr>
                     ))}
+                    {customReportData.filteredSales.length === 0 && (
+                      <tr><td colSpan={9} className="p-6 text-center text-slate-500">لا توجد فواتير مطابقة للاختيار الحالي.</td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1583,7 +1790,7 @@ export default function App() {
           <div className="max-w-xl space-y-6">
             <div>
               <h1 className="text-2xl font-bold text-white">إعدادات المحل واللوجو</h1>
-              <p className="text-slate-400 text-sm">اسم المحل واللوجو سيظهران تلقائياً في القائمة الجانبية وعلى الفاتورة المطبوعة</p>
+              <p className="text-slate-400 text-sm">اسم المحل واللوجو سيظهران تلقائياً في القائمة الجانبية وصفحة الدخول وعلى الفاتورة المطبوعة</p>
             </div>
             <form onSubmit={handleSaveSettings} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
               <div>
@@ -1596,13 +1803,22 @@ export default function App() {
                 <input value={logoUrlInput} onChange={e => setLogoUrlInput(e.target.value)} placeholder="أو الصق رابط صورة مباشر (https://...)" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white" />
               </div>
               {logoUrlInput && (
-                <div className="flex items-center gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <img src={logoUrlInput} alt="Preview" className="w-16 h-16 object-contain rounded-lg bg-white p-1" />
-                  <span className="text-xs text-slate-400">معاينة اللوجو الحالي</span>
+                <div className="flex items-center justify-between gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <img src={logoUrlInput} alt="Preview" className="w-16 h-16 object-contain rounded-lg bg-white p-1" />
+                    <span className="text-xs text-slate-400">معاينة اللوجو</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLogoUrlInput('')}
+                    className="text-xs text-rose-400 hover:underline"
+                  >
+                    إزالة اللوجو
+                  </button>
                 </div>
               )}
               <button type="submit" className="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-bold w-full">
-                حفظ الإعدادات
+                حفظ الإعدادات واللوجو
               </button>
             </form>
           </div>
@@ -1746,10 +1962,20 @@ export default function App() {
 
       {showUserModal && (
         <UserModal
-          onClose={() => setShowUserModal(false)}
+          user={editingUser}
+          onClose={() => { setShowUserModal(false); setEditingUser(null); }}
           onSave={async (userData) => {
-            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'users'), userData);
+            if (editingUser) {
+              const userRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', editingUser.id);
+              await updateDoc(userRef, userData);
+              if (currentUser?.id === editingUser.id) {
+                setCurrentUser(prev => ({ ...prev, ...userData }));
+              }
+            } else {
+              await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'users'), userData);
+            }
             setShowUserModal(false);
+            setEditingUser(null);
           }}
         />
       )}
@@ -1809,6 +2035,117 @@ export default function App() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function RevenueExpenseChart({ series, showExpenses }) {
+  const maxVal = Math.max(
+    1,
+    ...series.map(d => Math.max(Number(d.revenue) || 0, showExpenses ? (Number(d.expenses) || 0) : 0))
+  );
+
+  const barWidth = 24;
+  const gap = showExpenses ? 28 : 22;
+  const chartHeight = 190;
+  const topPad = 24;
+  const bottomPad = 28;
+  const svgWidth = Math.max(360, series.length * (barWidth * (showExpenses ? 2 : 1) + gap) + 40);
+  const svgHeight = chartHeight + topPad + bottomPad;
+
+  return (
+    <div className="w-full overflow-x-auto pb-2">
+      <svg
+        width={svgWidth}
+        height={svgHeight}
+        viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+        className="mx-auto select-none"
+      >
+        {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
+          const y = topPad + chartHeight * (1 - ratio);
+          return (
+            <line
+              key={idx}
+              x1={16}
+              x2={svgWidth - 16}
+              y1={y}
+              y2={y}
+              stroke="#1e293b"
+              strokeDasharray="4 4"
+              strokeWidth="1"
+            />
+          );
+        })}
+
+        {series.map((item, idx) => {
+          const groupWidth = showExpenses ? barWidth * 2 + 4 : barWidth;
+          const xStart = 24 + idx * (groupWidth + gap);
+
+          const revVal = Number(item.revenue) || 0;
+          const revH = Math.max(2, (revVal / maxVal) * (chartHeight - 10));
+          const revY = topPad + chartHeight - revH;
+
+          const expVal = Number(item.expenses) || 0;
+          const expH = Math.max(2, (expVal / maxVal) * (chartHeight - 10));
+          const expY = topPad + chartHeight - expH;
+
+          return (
+            <g key={item.key}>
+              <rect
+                x={xStart}
+                y={revY}
+                width={barWidth}
+                height={revH}
+                rx="4"
+                fill="#10b981"
+              />
+              <text
+                x={xStart + barWidth / 2}
+                y={revY - 5}
+                textAnchor="middle"
+                fill="#6ee7b7"
+                fontSize="10"
+                fontWeight="bold"
+              >
+                {revVal > 0 ? Math.round(revVal) : ''}
+              </text>
+
+              {showExpenses && (
+                <>
+                  <rect
+                    x={xStart + barWidth + 4}
+                    y={expY}
+                    width={barWidth}
+                    height={expH}
+                    rx="4"
+                    fill="#f43f5e"
+                  />
+                  <text
+                    x={xStart + barWidth + 4 + barWidth / 2}
+                    y={expY - 5}
+                    textAnchor="middle"
+                    fill="#fda4af"
+                    fontSize="10"
+                    fontWeight="bold"
+                  >
+                    {expVal > 0 ? Math.round(expVal) : ''}
+                  </text>
+                </>
+              )}
+
+              <text
+                x={xStart + groupWidth / 2}
+                y={topPad + chartHeight + 18}
+                textAnchor="middle"
+                fill="#94a3b8"
+                fontSize="11"
+              >
+                {item.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
@@ -2133,11 +2470,16 @@ function ExpenseModal({ treasuries, onClose, onSave }) {
   );
 }
 
-function UserModal({ onClose, onSave }) {
-  const [name, setName] = useState('');
-  const [role, setRole] = useState('cashier');
-  const [pin, setPin] = useState('2020asZX');
-  const [permissions, setPermissions] = useState(['rooms', 'pos', 'services', 'shifts', 'expenses']);
+function UserModal({ user, onClose, onSave }) {
+  const [name, setName] = useState(user?.name || '');
+  const [role, setRole] = useState(user?.role || 'cashier');
+  const [pin, setPin] = useState(user?.pin || '2020asZX');
+  const [permissions, setPermissions] = useState(
+    Array.isArray(user?.permissions) && user.permissions.length
+      ? user.permissions
+      : ['rooms', 'pos', 'services', 'shifts', 'expenses']
+  );
+
   const allPerms = [
     { id: 'dashboard', label: 'لوحة القيادة' },
     { id: 'rooms', label: 'الرومات' },
@@ -2152,19 +2494,20 @@ function UserModal({ onClose, onSave }) {
     { id: 'users', label: 'المستخدمين' },
     { id: 'settings', label: 'الإعدادات' },
   ];
+
   const togglePerm = (id) => setPermissions(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]);
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
       <form onSubmit={(e) => { e.preventDefault(); onSave({ name, role, pin: String(pin).trim(), permissions }); }} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4">
-        <h3 className="font-bold text-lg text-white">إضافة مستخدم جديد</h3>
+        <h3 className="font-bold text-lg text-white">{user ? `تعديل بيانات: ${user.name}` : 'إضافة مستخدم جديد'}</h3>
         <input required value={name} onChange={e => setName(e.target.value)} placeholder="اسم الموظف" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         <div className="grid grid-cols-2 gap-3">
           <select value={role} onChange={e => setRole(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
             <option value="cashier">كاشير</option>
             <option value="admin">مدير</option>
           </select>
-          <input required value={pin} onChange={e => setPin(e.target.value)} placeholder="كلمة المرور" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
+          <input required value={pin} onChange={e => setPin(e.target.value)} placeholder="كلمة المرور الجديدة" className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
         </div>
         <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
           {allPerms.map(p => (
@@ -2176,7 +2519,7 @@ function UserModal({ onClose, onSave }) {
         </div>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400">إلغاء</button>
-          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ</button>
+          <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-medium">حفظ التعديلات</button>
         </div>
       </form>
     </div>
