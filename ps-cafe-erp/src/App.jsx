@@ -68,8 +68,8 @@ const ALL_PERMISSIONS = [
 ];
 
 const DEFAULT_USERS = [
-  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '2020asZX', permissions: ALL_PERMISSIONS },
-  { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: '2020asZX', permissions: ['rooms', 'pos', 'services', 'shifts', 'expenses'] }
+  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '1234', permissions: ALL_PERMISSIONS },
+  { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: '1234', permissions: ['rooms', 'pos', 'services', 'shifts', 'expenses'] }
 ];
 
 const DEFAULT_ROOMS = [
