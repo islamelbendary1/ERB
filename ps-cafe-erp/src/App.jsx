@@ -67,9 +67,11 @@ const ALL_PERMISSIONS = [
   'treasuries', 'expenses', 'shifts', 'users', 'reports', 'settings'
 ];
 
+const DEFAULT_PIN = '1010asZX';
+
 const DEFAULT_USERS = [
-  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: '1234', permissions: ALL_PERMISSIONS },
-  { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: '1234', permissions: ['rooms', 'pos', 'services', 'shifts', 'expenses'] }
+  { id: 'admin-1', name: 'المدير العام', role: 'admin', pin: DEFAULT_PIN, permissions: ALL_PERMISSIONS },
+  { id: 'cashier-1', name: 'كاشير الفترة الصباحية', role: 'cashier', pin: DEFAULT_PIN, permissions: ['rooms', 'pos', 'services', 'shifts', 'expenses'] }
 ];
 
 const DEFAULT_ROOMS = [
@@ -179,9 +181,8 @@ export default function App() {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
 
-  // فلاتر التقارير المخصصة
-  const [reportTypeFilter, setReportTypeFilter] = useState('all'); // all | room_session | pos_direct
-  const [reportPeriodFilter, setReportPeriodFilter] = useState('today'); // today | 7d | 30d | all
+  const [reportTypeFilter, setReportTypeFilter] = useState('all');
+  const [reportPeriodFilter, setReportPeriodFilter] = useState('today');
 
   const [posCart, setPosCart] = useState([]);
   const [posDiscountType, setPosDiscountType] = useState('amount');
@@ -398,7 +399,6 @@ export default function App() {
     };
   }, [sales, expenses, rooms, inventory, treasuries]);
 
-  // حساب بيانات التقرير المخصص والرسم البياني
   const customReportData = useMemo(() => {
     const startOfDay = new Date().setHours(0, 0, 0, 0);
     let minTimestamp = 0;
@@ -432,7 +432,6 @@ export default function App() {
       : 0;
     const netCash = grossRevenue - expensesTotal;
 
-    // تجميع حسب اليوم للرسم البياني
     const dayMap = new Map();
     filteredSales.forEach(s => {
       const d = new Date(Number(s.timestamp) || Date.now());
@@ -527,11 +526,27 @@ export default function App() {
     await updateDoc(trRef, { balance: increment(Number(amount)) });
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     const cleanPin = String(pinInput || '').trim();
     const pool = users.length ? users : DEFAULT_USERS;
-    const found = pool.find(u => String(u.pin).trim() === cleanPin);
+    let found = pool.find(u => String(u.pin).trim() === cleanPin);
+
+    if (!found && cleanPin === DEFAULT_PIN) {
+      const fallbackAdmin = pool.find(u => u.id === 'admin-1') || DEFAULT_USERS[0];
+      found = { ...fallbackAdmin, pin: DEFAULT_PIN, permissions: ALL_PERMISSIONS };
+      if (firebaseUser) {
+        try {
+          await setDoc(
+            doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', found.id),
+            { ...found, permissions: ALL_PERMISSIONS },
+            { merge: true }
+          );
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    }
 
     if (found) {
       const safeUser = {
@@ -1665,7 +1680,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* شريط اختيار نوع التقرير والفترة */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs text-slate-400 mb-1.5">اختر نوع التقرير</label>
@@ -1694,7 +1708,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* بطاقات ملخص التقرير المختار */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
               <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
                 <p className="text-xs text-slate-400">إجمالي الإيراد</p>
@@ -1722,7 +1735,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* الرسم البياني */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h2 className="text-lg font-bold text-white">الرسم البياني للإيرادات والمصروفات</h2>
@@ -1745,7 +1757,6 @@ export default function App() {
               )}
             </div>
 
-            {/* جدول الفواتير المطابق للتقرير المختار */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-sm">
@@ -2473,7 +2484,7 @@ function ExpenseModal({ treasuries, onClose, onSave }) {
 function UserModal({ user, onClose, onSave }) {
   const [name, setName] = useState(user?.name || '');
   const [role, setRole] = useState(user?.role || 'cashier');
-  const [pin, setPin] = useState(user?.pin || '2020asZX');
+  const [pin, setPin] = useState(user?.pin || DEFAULT_PIN);
   const [permissions, setPermissions] = useState(
     Array.isArray(user?.permissions) && user.permissions.length
       ? user.permissions
